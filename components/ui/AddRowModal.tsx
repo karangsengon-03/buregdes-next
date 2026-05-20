@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, Plus } from 'lucide-react'
 import type { BookColumn } from '@/types'
+import { DateInputWithToggle } from '@/components/ui/DateInputWithToggle'
 
 interface AddRowModalProps {
   open: boolean
@@ -150,28 +151,37 @@ export function AddRowModal({ open, cols, onClose, onAdd }: AddRowModalProps) {
               >
                 {col.l}
               </label>
-              <input
-                ref={idx === 0 ? firstInputRef : undefined}
-                type={col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'}
-                value={form[col.k] ?? ''}
-                onChange={e => setForm(prev => ({ ...prev, [col.k]: e.target.value }))}
-                onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
-                style={{
-                  width: '100%', padding: '10px 12px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1.5px solid var(--border-input)',
-                  background: 'var(--bg-input)', color: 'var(--text-primary)',
-                  fontSize: col.type === 'mono' ? 13 : 14,
-                  fontFamily: col.type === 'mono'
-                    ? 'var(--font-mono, "JetBrains Mono", monospace)'
-                    : 'inherit',
-                  outline: 'none', boxSizing: 'border-box',
-                  transition: 'border-color var(--transition-fast)',
-                }}
-                onFocus={e => { e.currentTarget.style.borderColor = 'var(--border-focus)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-subtle)' }}
-                onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-input)'; e.currentTarget.style.boxShadow = 'none' }}
-                placeholder={col.type === 'date' ? 'DD/MM/YYYY' : `Isi ${col.l.toLowerCase()}…`}
-              />
+              {col.type === 'date' ? (
+                <DateInputWithToggle
+                  value={form[col.k] ?? ''}
+                  onChange={val => setForm(prev => ({ ...prev, [col.k]: val }))}
+                  disabled={loading}
+                  autoFocus={idx === 0}
+                />
+              ) : (
+                <input
+                  ref={idx === 0 ? firstInputRef : undefined}
+                  type={col.type === 'number' ? 'number' : 'text'}
+                  value={form[col.k] ?? ''}
+                  onChange={e => setForm(prev => ({ ...prev, [col.k]: e.target.value }))}
+                  onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
+                  style={{
+                    width: '100%', padding: '10px 12px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1.5px solid var(--border-input)',
+                    background: 'var(--bg-input)', color: 'var(--text-primary)',
+                    fontSize: col.type === 'mono' ? 13 : 14,
+                    fontFamily: col.type === 'mono'
+                      ? 'var(--font-mono, "JetBrains Mono", monospace)'
+                      : 'inherit',
+                    outline: 'none', boxSizing: 'border-box',
+                    transition: 'border-color var(--transition-fast)',
+                  }}
+                  onFocus={e => { e.currentTarget.style.borderColor = 'var(--border-focus)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-subtle)' }}
+                  onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-input)'; e.currentTarget.style.boxShadow = 'none' }}
+                  placeholder={`Isi ${col.l.toLowerCase()}…`}
+                />
+              )}
             </div>
           ))}
           <div style={{ height: 8 }} />

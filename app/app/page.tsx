@@ -25,7 +25,8 @@ import { ConfirmDialog }     from '@/components/ui/ConfirmDialog'
 import { ExportModal }       from '@/components/ui/ExportModal'
 import { PrintModal }        from '@/components/ui/PrintModal'
 import { HistoryDrawer }     from '@/components/ui/HistoryDrawer'
-import { LockModal }         from '@/components/ui/LockModal'
+import { LockModal }              from '@/components/ui/LockModal'
+import { DateInputWithToggle }   from '@/components/ui/DateInputWithToggle'
 import type { BookRow, HighlightPart } from '@/types'
 import type { LockModalMode } from '@/components/ui/LockModal'
 
@@ -202,11 +203,35 @@ function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, highli
   }
 
   if (editing) {
+    // ── Date cell: pakai DateInputWithToggle (picker ↔ manual) ──
+    if (colType === 'date') {
+      return (
+        <td style={{
+          padding: '3px 5px', minWidth: 210,
+          background: 'var(--bg-input)',
+          boxShadow: '0 0 0 2px var(--accent) inset, 0 0 0 4px var(--accent-subtle)',
+          borderRadius: 'var(--radius-sm)',
+          borderRight: '1px solid var(--border)',
+        }}>
+          <DateInputWithToggle
+            value={draft}
+            onChange={setDraft}
+            onBlur={commit}
+            onKeyDown={handleKey}
+            disabled={saving}
+            compact
+            autoFocus
+          />
+        </td>
+      )
+    }
+
+    // ── Non-date cell: input teks biasa ──
     return (
-      <td className="cell-editing" style={{ padding: '4px 6px', minWidth: colType === 'date' ? 130 : undefined }}>
+      <td className="cell-editing" style={{ padding: '4px 6px' }}>
         <input
           ref={inputRef}
-          type={colType === 'date' ? 'date' : 'text'}
+          type={colType === 'number' ? 'number' : 'text'}
           value={draft}
           onChange={e => setDraft(e.target.value)}
           onBlur={commit}
@@ -344,24 +369,32 @@ function CardEditModal({ open, row, cols, locked, onClose, onSave }: CardEditMod
               }}>
                 {col.l}
               </label>
-              <input
-                type={col.type === 'date' ? 'date' : 'text'}
-                value={draft[col.k] ?? ''}
-                onChange={e => setDraft(prev => ({ ...prev, [col.k]: e.target.value }))}
-                disabled={locked || saving}
-                style={{
-                  width: '100%', padding: '9px 12px', fontSize: 14,
-                  borderRadius: 'var(--radius-md)', border: '1.5px solid var(--border-input)',
-                  background: locked ? 'var(--bg-card)' : 'var(--bg-input)',
-                  color: 'var(--text-primary)', outline: 'none',
-                  fontFamily: col.type === 'mono'
-                    ? 'var(--font-mono, "JetBrains Mono", monospace)' : 'inherit',
-                  boxSizing: 'border-box',
-                  transition: 'border-color var(--transition-fast), box-shadow var(--transition-fast)',
-                }}
-                onFocus={e => { if (!locked) { e.currentTarget.style.borderColor = 'var(--border-focus)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-subtle)' } }}
-                onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-input)'; e.currentTarget.style.boxShadow = 'none' }}
-              />
+              {col.type === 'date' ? (
+                <DateInputWithToggle
+                  value={draft[col.k] ?? ''}
+                  onChange={val => setDraft(prev => ({ ...prev, [col.k]: val }))}
+                  disabled={locked || saving}
+                />
+              ) : (
+                <input
+                  type={col.type === 'number' ? 'number' : 'text'}
+                  value={draft[col.k] ?? ''}
+                  onChange={e => setDraft(prev => ({ ...prev, [col.k]: e.target.value }))}
+                  disabled={locked || saving}
+                  style={{
+                    width: '100%', padding: '9px 12px', fontSize: 14,
+                    borderRadius: 'var(--radius-md)', border: '1.5px solid var(--border-input)',
+                    background: locked ? 'var(--bg-card)' : 'var(--bg-input)',
+                    color: 'var(--text-primary)', outline: 'none',
+                    fontFamily: col.type === 'mono'
+                      ? 'var(--font-mono, "JetBrains Mono", monospace)' : 'inherit',
+                    boxSizing: 'border-box',
+                    transition: 'border-color var(--transition-fast), box-shadow var(--transition-fast)',
+                  }}
+                  onFocus={e => { if (!locked) { e.currentTarget.style.borderColor = 'var(--border-focus)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-subtle)' } }}
+                  onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-input)'; e.currentTarget.style.boxShadow = 'none' }}
+                />
+              )}
             </div>
           ))}
         </div>
