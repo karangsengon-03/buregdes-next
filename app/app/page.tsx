@@ -35,6 +35,24 @@ type ViewMode = 'table' | 'card'
 const DATA_COLOR = 'var(--data-text)'
 const DATA_MONO  = 'var(--data-mono)'
 
+// ── Format tanggal → DD/MM/YYYY (untuk display saja) ──
+function formatDateDisplay(val: string | number | undefined): string {
+  if (val === undefined || val === null || val === '') return '—'
+  const s = String(val).trim()
+  // Format ISO: YYYY-MM-DD → DD/MM/YYYY
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split('-')
+    return `${d}/${m}/${y}`
+  }
+  // Format DD-MM-YYYY → DD/MM/YYYY
+  if (/^\d{2}-\d{2}-\d{4}$/.test(s)) {
+    const [d, m, y] = s.split('-')
+    return `${d}/${m}/${y}`
+  }
+  // Sudah DD/MM/YYYY atau format lain → tampilkan apa adanya
+  return s
+}
+
 // ── ActionBtn helper ──────────────────────────
 function ActionBtn({
   onClick, title, children,
@@ -152,8 +170,10 @@ function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, highli
   const [saving,  setSaving]  = useState(false)
   const inputRef              = useRef<HTMLInputElement>(null)
 
-  const displayValue = value !== undefined && value !== null && value !== ''
+  const rawDisplay   = value !== undefined && value !== null && value !== ''
     ? String(value) : '—'
+  const displayValue = colType === 'date' && rawDisplay !== '—'
+    ? formatDateDisplay(value) : rawDisplay
   const isEmpty = displayValue === '—'
 
   const startEdit = () => {
@@ -291,7 +311,7 @@ function CardEditModal({ open, row, cols, locked, onClose, onSave }: CardEditMod
         style={{
           width: '100%', maxWidth: 480, margin: '0 auto',
           background: 'var(--bg-elevated)',
-          borderRadius: '18px 18px 0 0',
+          borderRadius: '16px 16px 0 0',
           padding: '0 16px calc(16px + env(safe-area-inset-bottom))',
           animation: 'slideUp 200ms ease',
           maxHeight: '85vh', overflowY: 'auto',
@@ -400,7 +420,8 @@ function EntryCard({
   const hasExtra    = extraCols.length > 0
 
   const renderVal = (col: typeof cols[0], val: string | number | undefined) => {
-    const display = val !== undefined && val !== null && val !== '' ? String(val) : '—'
+    const raw     = val !== undefined && val !== null && val !== '' ? String(val) : '—'
+    const display = col.type === 'date' && raw !== '—' ? formatDateDisplay(val) : raw
     const isEmpty = display === '—'
     const color   = isEmpty ? 'var(--text-muted)' : col.type === 'mono' ? DATA_MONO : DATA_COLOR
     if (isMatch && !isEmpty) {

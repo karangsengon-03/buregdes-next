@@ -83,7 +83,6 @@ export function AddRowModal({ open, cols, onClose, onAdd }: AddRowModalProps) {
           maxWidth: 500,
           borderRadius: '16px 16px 0 0',
           background: 'var(--bg-elevated)',
-          border: '1px solid var(--border)',
           borderBottom: 'none',
           paddingBottom: 'env(safe-area-inset-bottom)',
           maxHeight: '88dvh',
@@ -171,7 +170,7 @@ export function AddRowModal({ open, cols, onClose, onAdd }: AddRowModalProps) {
                 }}
                 onFocus={e => { e.currentTarget.style.borderColor = 'var(--border-focus)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-subtle)' }}
                 onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-input)'; e.currentTarget.style.boxShadow = 'none' }}
-                placeholder={col.type === 'date' ? 'yyyy-mm-dd' : `Isi ${col.l.toLowerCase()}…`}
+                placeholder={col.type === 'date' ? 'DD/MM/YYYY' : `Isi ${col.l.toLowerCase()}…`}
               />
             </div>
           ))}
