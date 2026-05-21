@@ -12,11 +12,11 @@ export const BOOKS: BookDef[] = [
     shortName: 'Perdes',
     cols: [
       { k: 'no',            l: 'No',                                          w: 40,  ro: true },
-      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan' },
-      { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa' },
+      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130 },
+      { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa',       w: 170 },
       { k: 'tentang',       l: 'Tentang' },
-      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan',   type: 'date' },
-      { k: 'tglDiundangkan',l: 'Tanggal Diundangkan',  type: 'date' },
+      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan',   type: 'date',          w: 120 },
+      { k: 'tglDiundangkan',l: 'Tanggal Diundangkan',  type: 'date',          w: 120 },
     ],
   },
   {
@@ -25,11 +25,11 @@ export const BOOKS: BookDef[] = [
     shortName: 'Perkades',
     cols: [
       { k: 'no',            l: 'No',                                          w: 40,  ro: true },
-      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan' },
-      { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa' },
+      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130 },
+      { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa',       w: 170 },
       { k: 'tentang',       l: 'Tentang' },
-      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan',   type: 'date' },
-      { k: 'tglDiundangkan',l: 'Tanggal Diundangkan',  type: 'date' },
+      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan',   type: 'date',          w: 120 },
+      { k: 'tglDiundangkan',l: 'Tanggal Diundangkan',  type: 'date',          w: 120 },
     ],
   },
   {
@@ -38,11 +38,11 @@ export const BOOKS: BookDef[] = [
     shortName: 'Perberkades',
     cols: [
       { k: 'no',            l: 'No',                                          w: 40,  ro: true },
-      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan' },
-      { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa' },
+      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130 },
+      { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa',       w: 170 },
       { k: 'tentang',       l: 'Tentang' },
-      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan',   type: 'date' },
-      { k: 'tglDiundangkan',l: 'Tanggal Diundangkan',  type: 'date' },
+      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan',   type: 'date',          w: 120 },
+      { k: 'tglDiundangkan',l: 'Tanggal Diundangkan',  type: 'date',          w: 120 },
     ],
   },
   {
@@ -51,9 +51,9 @@ export const BOOKS: BookDef[] = [
     shortName: 'SK Kades',
     cols: [
       { k: 'no',            l: 'No',              w: 40,  ro: true },
-      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan' },
+      { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',w: 160 },
       { k: 'tentang',       l: 'Tentang' },
-      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan', type: 'date' },
+      { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan', type: 'date', w: 120 },
     ],
   },
   {
@@ -62,11 +62,11 @@ export const BOOKS: BookDef[] = [
     shortName: 'Surat Masuk',
     cols: [
       { k: 'no',     l: 'No',      w: 40,  ro: true },
-      { k: 'nomor',  l: 'Nomor',   type: 'mono' },
-      { k: 'tanggal',l: 'Tanggal', type: 'date' },
-      { k: 'dari',   l: 'Dari' },
+      { k: 'nomor',  l: 'Nomor',   type: 'mono',  w: 110 },
+      { k: 'tanggal',l: 'Tanggal', type: 'date',  w: 120 },
+      { k: 'dari',   l: 'Dari',                   w: 140 },
       { k: 'uraian', l: 'Uraian' },
-      { k: 'ket',    l: 'Ket.' },
+      { k: 'ket',    l: 'Ket.',                   w: 75  },
     ],
   },
   {
@@ -75,11 +75,11 @@ export const BOOKS: BookDef[] = [
     shortName: 'Surat Keluar',
     cols: [
       { k: 'no',     l: 'No',      w: 40,  ro: true },
-      { k: 'nomor',  l: 'Nomor',   type: 'mono' },
-      { k: 'tanggal',l: 'Tanggal', type: 'date' },
-      { k: 'kepada', l: 'Kepada' },
+      { k: 'nomor',  l: 'Nomor',   type: 'mono',  w: 110 },
+      { k: 'tanggal',l: 'Tanggal', type: 'date',  w: 120 },
+      { k: 'kepada', l: 'Kepada',                 w: 140 },
       { k: 'uraian', l: 'Uraian' },
-      { k: 'ket',    l: 'Ket.' },
+      { k: 'ket',    l: 'Ket.',                   w: 75  },
     ],
   },
 ]

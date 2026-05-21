@@ -161,11 +161,12 @@ interface CellProps {
   rowId:         string
   readOnly?:     boolean
   isMatch?:      boolean
+  ellipsis?:     boolean   // true = satu baris + ellipsis, false = bisa wrap
   highlightText: (text: string) => HighlightPart[]
   onSave:        (rowId: string, field: string, value: string | number) => Promise<void>
 }
 
-function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, highlightText, onSave }: CellProps) {
+function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, ellipsis = true, highlightText, onSave }: CellProps) {
   const [editing, setEditing] = useState(false)
   const [draft,   setDraft]   = useState('')
   const [saving,  setSaving]  = useState(false)
@@ -266,7 +267,11 @@ function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, highli
         fontFamily: colType === 'mono'
           ? 'var(--font-mono, "JetBrains Mono", monospace)' : 'inherit',
         background: isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent',
-      borderRight: '1px solid var(--border)',
+        borderRight: '1px solid var(--border)',
+        overflow: 'hidden',
+        textOverflow: ellipsis ? 'ellipsis' : 'clip',
+        whiteSpace: ellipsis ? 'nowrap' : 'normal',
+        maxWidth: 0, // wajib agar text-overflow bekerja di table-layout:fixed
       }}
       onMouseEnter={e => { if (!readOnly) e.currentTarget.style.background = 'var(--bg-elevated)' }}
       onMouseLeave={e => { e.currentTarget.style.background = isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent' }}
@@ -780,7 +785,14 @@ export default function AppPage() {
       {/* ── TABLE VIEW ── */}
       {viewMode === 'table' && (
         <div style={{ flex: 1, overflow: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 360 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 360, tableLayout: 'fixed' }}>
+            {/* colgroup — kunci agar lebar kolom tidak bergerak saat input muncul */}
+            <colgroup>
+              {activeBook.cols.map(col => (
+                <col key={col.k} style={{ width: col.w ? `${col.w}px` : undefined }} />
+              ))}
+              <col style={{ width: '110px' }} />
+            </colgroup>
             <thead>
               {/* Satu baris header: label atas, nomor bawah — sticky sebagai satu unit */}
               <tr>
@@ -790,8 +802,8 @@ export default function AppPage() {
                     background: 'var(--bg-table-head)',
                     padding: '6px 12px 4px',
                     textAlign: 'center',
-                    width: col.w ?? undefined,
                     whiteSpace: 'nowrap',
+                    overflow: 'hidden',
                     borderRight: '1px solid rgba(255,255,255,0.08)',
                     borderBottom: '2px solid var(--border)',
                   }}>
@@ -837,6 +849,7 @@ export default function AppPage() {
                         rowId={row._id ?? ''}
                         readOnly={col.ro || rowLocked || isBookLocked}
                         isMatch={isMatch}
+                        ellipsis={col.k !== 'uraian' && col.k !== 'tentang'}
                         highlightText={highlightText}
                         onSave={handleUpdateCell}
                       />
