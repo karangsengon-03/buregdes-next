@@ -1,8 +1,8 @@
-// BuRegDes Next — Service Worker (Session 18)
+// BuRegDes Next — Service Worker
 // Strategy: Network First — selalu ambil dari network, tanpa cache delay
-// Update: skipWaiting + controllerchange untuk instant update tanpa hard refresh
+// Update: skipWaiting + clientsClaim untuk instant update tanpa hard refresh
 
-const CACHE_NAME = 'buregdes-v18'
+const CACHE_NAME = 'buregdes-v19'
 const OFFLINE_FALLBACK = '/'
 
 self.addEventListener('install', (event) => {
