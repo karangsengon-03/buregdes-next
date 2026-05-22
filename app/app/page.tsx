@@ -451,11 +451,7 @@ function EntryCard({
   row, rowIdx, cols, isLocked, globalLocked, isMatch,
   highlightText, onEdit, onDelete, onToggleLock,
 }: EntryCardProps) {
-  const [expanded, setExpanded] = useState(false)
   const contentCols = cols.filter(c => !c.ro)
-  const previewCols = contentCols.slice(0, 2)
-  const extraCols   = contentCols.slice(2)
-  const hasExtra    = extraCols.length > 0
 
   const renderVal = (col: typeof cols[0], val: string | number | undefined) => {
     const raw     = val !== undefined && val !== null && val !== '' ? String(val) : '—'
@@ -489,12 +485,13 @@ function EntryCard({
         borderBottom: '1px solid var(--border)',
       }}>
         <span style={{
-          minWidth: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          padding: '0 8px', minWidth: 'fit-content', height: 30,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
           borderRadius: 7, flexShrink: 0,
           background: isLocked ? 'rgba(245,158,11,0.15)' : 'var(--accent-subtle)',
           color: isLocked ? 'var(--warning)' : 'var(--accent)',
           fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
-          fontSize: 12, fontWeight: 700,
+          fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
         }}>
           {row.no ?? rowIdx + 1}
         </span>
@@ -532,7 +529,7 @@ function EntryCard({
         </div>
       </div>
       <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {previewCols.map(col => (
+        {contentCols.map(col => (
           <div key={col.k}>
             <p style={{ margin: '0 0 2px', fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               {col.l}
@@ -540,23 +537,6 @@ function EntryCard({
             <div>{renderVal(col, row[col.k] as string | number | undefined)}</div>
           </div>
         ))}
-        {hasExtra && (
-          <>
-            {expanded && extraCols.map(col => (
-              <div key={col.k}>
-                <p style={{ margin: '0 0 2px', fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                  {col.l}
-                </p>
-                <div>{renderVal(col, row[col.k] as string | number | undefined)}</div>
-              </div>
-            ))}
-            <button onClick={() => setExpanded(v => !v)}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 0', background: 'none', border: 'none', fontSize: 12, fontWeight: 600, color: 'var(--accent)', cursor: 'pointer', alignSelf: 'flex-start' }}>
-              {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              {expanded ? 'Sembunyikan' : `${extraCols.length} kolom lagi`}
-            </button>
-          </>
-        )}
       </div>
     </div>
   )
