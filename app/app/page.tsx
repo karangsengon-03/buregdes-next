@@ -782,10 +782,8 @@ export default function AppPage() {
                   <th key={col.k} style={{
                     position: 'sticky', top: 0, zIndex: 3,
                     background: 'var(--bg-table-head)',
-                    padding: '6px 12px 4px',
+                    padding: '6px 8px 4px',
                     textAlign: 'center',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
                     borderRight: '1px solid rgba(255,255,255,0.08)',
                     borderBottom: '2px solid var(--border)',
                   }}>
@@ -831,7 +829,7 @@ export default function AppPage() {
                         rowId={row._id ?? ''}
                         readOnly={col.ro || rowLocked || isBookLocked}
                         isMatch={isMatch}
-                        ellipsis={col.k !== 'uraian' && col.k !== 'tentang'}
+                        ellipsis={!col.wrap}
                         highlightText={highlightText}
                         onSave={handleUpdateCell}
                       />

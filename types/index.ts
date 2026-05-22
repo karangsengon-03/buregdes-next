@@ -10,6 +10,7 @@ export interface BookColumn {
   w?:   number        // width px
   ro?:  boolean       // read-only
   type?: ColumnType   // tipe data
+  wrap?: boolean      // true = teks bisa wrap (tidak ellipsis)
 }
 
 // Alias — useSearch menggunakan ColDef
