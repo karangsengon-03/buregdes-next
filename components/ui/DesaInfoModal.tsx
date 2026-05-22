@@ -18,8 +18,8 @@ interface DesaInfoModalProps {
 
 const FIELDS: { key: keyof DesaInfo; label: string; placeholder: string }[] = [
   { key: 'desa',       label: 'Nama Desa',       placeholder: 'Contoh: Karang Sengon'   },
-  { key: 'kecamatan',  label: 'Kecamatan',        placeholder: 'Contoh: Sumberjambe'    },
-  { key: 'kabupaten',  label: 'Kabupaten / Kota', placeholder: 'Contoh: Jember'         },
+  { key: 'kecamatan',  label: 'Kecamatan',        placeholder: 'Contoh: Klabang'    },
+  { key: 'kabupaten',  label: 'Kabupaten / Kota', placeholder: 'Contoh: Bondowoso'         },
   { key: 'provinsi',   label: 'Provinsi',         placeholder: 'Contoh: Jawa Timur'     },
 ]
 

@@ -376,13 +376,13 @@ export default function SettingsPage() {
                 label="Kecamatan"
                 value={draft.kecamatan}
                 onChange={v => setField('kecamatan', v)}
-                placeholder="cth. Sumberjambe"
+                placeholder="cth. Klabang"
               />
               <FieldRow
                 label="Kabupaten"
                 value={draft.kabupaten}
                 onChange={v => setField('kabupaten', v)}
-                placeholder="cth. Jember"
+                placeholder="cth. Bondowoso"
               />
               <FieldRow
                 label="Provinsi"
@@ -394,7 +394,7 @@ export default function SettingsPage() {
                 label="Tahun (untuk header)"
                 value={draft.tahun}
                 onChange={v => setField('tahun', v)}
-                placeholder="cth. 2025"
+                placeholder="cth. 2026"
               />
 
                             {/* Save button */}
