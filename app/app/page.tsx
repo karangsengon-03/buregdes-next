@@ -762,9 +762,12 @@ export default function AppPage() {
       {subHeader}
 
       {/* ── TABLE VIEW ── */}
-      {viewMode === 'table' && (
+      {viewMode === 'table' && (() => {
+        const ACTIONS_W = 110
+        const totalW = activeBook.cols.reduce((s, c) => s + (c.w ?? 0), 0) + ACTIONS_W
+        return (
         <div style={{ flex: 1, overflow: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 360, tableLayout: 'fixed' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: totalW, tableLayout: 'fixed' }}>
             {/* colgroup — kunci agar lebar kolom tidak bergerak saat input muncul */}
             <colgroup>
               {activeBook.cols.map(col => (
@@ -920,7 +923,8 @@ export default function AppPage() {
 
 
         </div>
-      )}
+        )
+      })()}
 
       {/* ── CARD VIEW ── */}
       {viewMode === 'card' && (
