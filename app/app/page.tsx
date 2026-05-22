@@ -271,7 +271,6 @@ function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, ellips
         overflow: 'hidden',
         textOverflow: ellipsis ? 'ellipsis' : 'clip',
         whiteSpace: ellipsis ? 'nowrap' : 'normal',
-        maxWidth: 0, // wajib agar text-overflow bekerja di table-layout:fixed
       }}
       onMouseEnter={e => { if (!readOnly) e.currentTarget.style.background = 'var(--bg-elevated)' }}
       onMouseLeave={e => { e.currentTarget.style.background = isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent' }}
