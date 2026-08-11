@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "$path": {
+      ".read": "auth != null && (auth.uid === 'njI6rpKB6uVqFwl6Z9G4hnNmLFD3' || auth.uid === 'rPTUpzZXPwSh4ywbVRsy2Tz6qRn2' || auth.uid === 'oertPCYvVRR6DQiKkrecPkyTQGj1' || auth.uid === 'aM1bjDWIYyQAYURTarmkaxemhL92')",
+      ".write": "auth != null && (auth.uid === 'njI6rpKB6uVqFwl6Z9G4hnNmLFD3' || auth.uid === 'rPTUpzZXPwSh4ywbVRsy2Tz6qRn2' || auth.uid === 'oertPCYvVRR6DQiKkrecPkyTQGj1' || auth.uid === 'aM1bjDWIYyQAYURTarmkaxemhL92')"
+    }
+  }
+}

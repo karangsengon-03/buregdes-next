@@ -11,13 +11,13 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Lock, Unlock, KeyRound, ShieldCheck, Eye, EyeOff, X } from 'lucide-react'
+import { Z } from '@/constants/z-index'
 
 export type LockModalMode = 'set' | 'unlock' | 'change' | 'master' | 'change-master' | 'relock'
 
 interface LockModalProps {
   open:          boolean
   mode:          LockModalMode
-  hasMasterHash: boolean
   onClose:       () => void
   onSetPin:      (pin: string) => Promise<void>
   onUnlock:      (pin: string) => boolean
@@ -26,7 +26,7 @@ interface LockModalProps {
 }
 
 export function LockModal({
-  open, mode, hasMasterHash,
+  open, mode,
   onClose, onSetPin, onUnlock, onVerifyMaster, onSetMaster,
 }: LockModalProps) {
   const [step,       setStep]       = useState<'pin' | 'confirm' | 'master' | 'newpin'>('pin')
@@ -39,19 +39,39 @@ export function LockModal({
   const [loading,    setLoading]    = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Reset state setiap kali modal dibuka
+  // Fase audit 2026-08: sebelumnya "reset state setiap modal dibuka"
+  // dilakukan lewat useEffect dengan dependency [open, mode] — di-flag
+  // ESLint set-state-in-effect (derivasi dari props yang sudah tersedia
+  // saat render). Komponen ini SELALU mounted (page.tsx merender
+  // <LockModal open={lockOpen} .../> secara permanen, bukan conditional
+  // {lockOpen && <LockModal/>}), jadi pola key-based remount tidak cocok
+  // di sini — dipakai pola resmi "adjust state during rendering"
+  // (react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-
+  // when-a-prop-changes): bandingkan open+mode dengan nilai render
+  // sebelumnya LANGSUNG saat render.
+  const [prevOpenMode, setPrevOpenMode] = useState(`${open}|${mode}`)
+  const openModeKey = `${open}|${mode}`
+  if (openModeKey !== prevOpenMode) {
+    setPrevOpenMode(openModeKey)
+    if (open) {
+      setStep(
+        mode === 'change' ? 'master'
+        : mode === 'change-master' ? 'master'
+        : mode === 'master' ? 'pin'
+        : 'pin'
+      )
+      setPinVal(''); setConfirmVal(''); setPwdVal('')
+      setShowPin(false); setShowPwd(false)
+      setError(''); setLoading(false)
+    }
+  }
+
+  // Fokus input tetap lewat effect — ini genuinely perlu menunggu commit
+  // ke DOM dulu (ref baru terisi setelah render), bukan derivasi state.
   useEffect(() => {
     if (!open) return
-    setStep(
-      mode === 'change' ? 'master'
-      : mode === 'change-master' ? 'master'
-      : mode === 'master' ? 'pin'
-      : 'pin'
-    )
-    setPinVal(''); setConfirmVal(''); setPwdVal('')
-    setShowPin(false); setShowPwd(false)
-    setError(''); setLoading(false)
-    setTimeout(() => inputRef.current?.focus(), 80)
+    const t = setTimeout(() => inputRef.current?.focus(), 80)
+    return () => clearTimeout(t)
   }, [open, mode])
 
   const handleKey = useCallback((e: React.KeyboardEvent) => {
@@ -235,11 +255,16 @@ export function LockModal({
 
   const setInputValue = (v: string) => {
     if (mode === 'change-master') {
-      step === 'confirm' ? setConfirmVal(v) : setPwdVal(v)
+      if (step === 'confirm') setConfirmVal(v)
+      else setPwdVal(v)
       return
     }
     if (isMasterStep) { setPwdVal(v); return }
-    if (mode === 'master') { step === 'confirm' ? setConfirmVal(v) : setPwdVal(v); return }
+    if (mode === 'master') {
+      if (step === 'confirm') setConfirmVal(v)
+      else setPwdVal(v)
+      return
+    }
     if (step === 'confirm') { setConfirmVal(v); return }
     // PIN: angka saja
     if (!/^\d*$/.test(v)) return
@@ -250,7 +275,7 @@ export function LockModal({
     <div
       onClick={onClose}
       style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
+        position: 'fixed', inset: 0, zIndex: Z.DIALOG,
         background: 'rgba(0,0,0,0.6)',
         backdropFilter: 'blur(3px)',
         WebkitBackdropFilter: 'blur(3px)',

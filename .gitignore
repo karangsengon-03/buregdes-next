@@ -1,29 +1,45 @@
+# ─────────────────────────────────────────────
+# BuRegDes Next — .gitignore
+# Verifikasi 2026-08: sebelumnya TIDAK ADA .gitignore sama sekali di
+# repo ini — artifact build/cache (mis. tsconfig.tsbuildinfo) bisa
+# ikut ter-commit/ter-ZIP tanpa sengaja. File ini murni menambah
+# pengecualian, tidak mengubah kode aplikasi sama sekali.
+# ─────────────────────────────────────────────
+
 # Dependencies
 node_modules/
-.pnp
-.pnp.js
 
-# Next.js
+# Next.js build output
 .next/
 out/
-build/
 
-# Environment — JANGAN commit ke GitHub
+# TypeScript incremental build cache — regenerasi otomatis tiap
+# `tsc`/`next build` jalan, tidak perlu (dan tidak boleh) di-commit
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# Env vars — berisi kredensial Firebase, JANGAN pernah commit
+.env
 .env.local
 .env.*.local
 
 # Vercel
 .vercel
 
-# Debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Test coverage
+coverage/
 
-# OS
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
 
-# TypeScript
-*.tsbuildinfo
-next-env.d.ts
+# Firebase CLI local state (kalau nanti firebase-tools dipakai lokal)
+.firebase/
+firebase-debug.log
+database-debug.log

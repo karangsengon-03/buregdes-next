@@ -6,6 +6,7 @@
 
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react'
 import { useApp } from '@/contexts/AppContext'
+import { Z } from '@/constants/z-index'
 
 const ICONS = {
   success: CheckCircle,
@@ -22,10 +23,12 @@ const COLORS = {
 } as const
 
 export function Toast() {
-  const { toast, dismissToast } = useApp()
+  const { toastQueue, dismissToast } = useApp()
 
+  const toast = toastQueue[0]
   if (!toast) return null
 
+  const queuedAfter = toastQueue.length - 1
   const variant = toast.variant ?? 'info'
   const Icon    = ICONS[variant]
   const colors  = COLORS[variant]
@@ -33,13 +36,14 @@ export function Toast() {
   return (
     <>
       <div
+        key={toast.id}
         role="alert"
         style={{
           position: 'fixed',
           bottom: 'calc(16px + env(safe-area-inset-bottom))',
           left: '50%',
           transform: 'translateX(-50%)',
-          zIndex: 999,
+          zIndex: Z.TOAST,
           display: 'flex',
           alignItems: 'center',
           gap: 10,
@@ -56,6 +60,15 @@ export function Toast() {
         <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', margin: 0, flex: 1 }}>
           {toast.message}
         </p>
+        {queuedAfter > 0 && (
+          <span style={{
+            flexShrink: 0, fontSize: 10, fontWeight: 700,
+            color: 'var(--text-muted)', background: 'var(--bg-app)',
+            borderRadius: 999, padding: '1px 6px',
+          }}>
+            +{queuedAfter}
+          </span>
+        )}
         <button
           onClick={dismissToast}
           aria-label="Tutup"

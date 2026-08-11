@@ -12,8 +12,13 @@ import {
 } from 'lucide-react'
 import { useDesaInfo }  from '@/hooks/useDesaInfo'
 import { BOOKS }        from '@/constants/books'
+import { Z }             from '@/constants/z-index'
 import { useBookData }  from '@/hooks/useBookData'
 import type { BookDef, BookRow } from '@/types'
+import type { ValidationResult } from '@/lib/backupRestore'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('ExportModal')
 
 interface ExportModalProps {
   open:    boolean
@@ -49,6 +54,17 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
   const [state, setState]   = useState<ExportState>('idle')
   const [errMsg, setErrMsg] = useState('')
   const [restoreInfo, setRestoreInfo] = useState<string>('')
+  // Fase audit 2026-08: file yang baru dipilih user TIDAK langsung
+  // ditulis ke RTDB — divalidasi dulu (validateBackupPayload, tidak
+  // menulis apa pun), hasilnya ditampung di sini, dan user harus
+  // menekan tombol konfirmasi TERPISAH sebelum restoreJSON (yang
+  // benar-benar menulis) dipanggil. Sebelumnya memilih file langsung
+  // trigger tulis — operasi yang menimpa total data satu tahun ini
+  // punya proteksi konfirmasi yang lebih lemah dari sekadar hapus
+  // satu baris, sekarang disamakan (bahkan lebih ketat, karena ada
+  // preview isi file sebelum konfirmasi).
+  const [pendingFile,   setPendingFile]   = useState<File | null>(null)
+  const [validation,    setValidation]    = useState<ValidationResult | null>(null)
   const fileInputRef        = useRef<HTMLInputElement>(null)
 
   const allRows = useAllBooksData(year, panel === 'excel-all')
@@ -57,6 +73,8 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
     setState('idle')
     setErrMsg('')
     setRestoreInfo('')
+    setPendingFile(null)
+    setValidation(null)
   }, [])
 
   const handleClose = useCallback(() => {
@@ -80,7 +98,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setState('done')
       setTimeout(handleClose, 1200)
     } catch (e) {
-      console.error(e)
+      log.error('Gagal export Excel', e)
       setErrMsg('Gagal export Excel.')
       setState('error')
     }
@@ -95,7 +113,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setState('done')
       setTimeout(handleClose, 1200)
     } catch (e) {
-      console.error(e)
+      log.error('Gagal export Excel semua buku', e)
       setErrMsg('Gagal export Excel semua buku.')
       setState('error')
     }
@@ -109,7 +127,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setState('done')
       setTimeout(handleClose, 1200)
     } catch (e) {
-      console.error(e)
+      log.error('Gagal export PDF', e)
       setErrMsg('Gagal export PDF.')
       setState('error')
     }
@@ -123,48 +141,61 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setState('done')
       setTimeout(handleClose, 1200)
     } catch (e) {
-      console.error(e)
+      log.error('Gagal backup data', e)
       setErrMsg('Gagal backup data.')
       setState('error')
     }
   }, [year, handleClose])
 
+  // Tahap 1: file dipilih → HANYA validasi, TIDAK menulis apa pun.
   const handleRestoreFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     setState('loading')
     setRestoreInfo('')
+    setErrMsg('')
+    try {
+      const { validateBackupPayload } = await import('@/lib/backupRestore')
+      const result = await validateBackupPayload(file)
+      setPendingFile(file)
+      setValidation(result)
+      setState('idle') // kembali ke idle — menunggu user menekan tombol konfirmasi
+    } catch (e) {
+      log.error('Gagal memvalidasi file restore', e)
+      setErrMsg('Gagal membaca file — pastikan file tidak rusak.')
+      setState('error')
+    }
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }, [])
+
+  // Tahap 2: user menekan tombol konfirmasi setelah melihat preview → baru menulis.
+  const handleConfirmRestore = useCallback(async () => {
+    if (!pendingFile) return
+    setState('loading')
     try {
       const { restoreJSON } = await import('@/lib/backupRestore')
-      const result = await restoreJSON(file, year)
+      const result = await restoreJSON(pendingFile, year)
       setRestoreInfo(
         `Berhasil restore ${result.booksRestored.length} buku (${result.booksRestored.join(', ')}).` +
         (result.desaInfo ? ' Info desa diperbarui.' : '')
       )
       setState('done')
+      setPendingFile(null)
+      setValidation(null)
     } catch (e) {
-      console.error(e)
-      setErrMsg('File tidak valid atau gagal restore.')
+      log.error('Gagal restore data', e)
+      setErrMsg(e instanceof Error ? e.message : 'Gagal restore data.')
       setState('error')
     }
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }, [year])
+  }, [pendingFile, year])
+
+  const handleCancelRestore = useCallback(() => {
+    setPendingFile(null)
+    setValidation(null)
+    setErrMsg('')
+  }, [])
 
   if (!open) return null
-
-  const InfoRow = ({ label, value }: { label: string; value: string }) => (
-    <div style={{
-      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-      padding: '7px 0', borderBottom: '1px solid var(--border)',
-    }}>
-      <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0, marginRight: 12 }}>
-        {label}
-      </span>
-      <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600, textAlign: 'right' }}>
-        {value}
-      </span>
-    </div>
-  )
 
   const menuItems: {
     id: ActivePanel
@@ -213,10 +244,10 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
 
   return (
     <>
-      <div onClick={handleClose} style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }} />
+      <div onClick={handleClose} style={{ position: 'fixed', inset: 0, zIndex: Z.OVERLAY_BACKDROP, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }} />
 
       <div style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50,
+        position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z.OVERLAY_PANEL,
         background: 'var(--bg-elevated)',
         borderRadius: '18px 18px 0 0',
         border: '1px solid var(--border)', borderBottom: 'none',
@@ -385,57 +416,144 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
           {/* ── RESTORE ── */}
           {panel === 'restore' && (
             <>
-              <div style={{
-                padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                background: 'var(--warning-subtle)', border: '1px solid var(--warning-border)',
-                fontSize: 12, color: 'var(--warning)',
-                display: 'flex', gap: 8, alignItems: 'flex-start',
-              }}>
-                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                <span>
-                  Restore akan <strong>menimpa</strong> data tabel TA {year} dan info desa.
-                  Proses ini tidak bisa dibatalkan.
-                </span>
-              </div>
-              <InfoRow label="Target" value={`data/TA${year}/tableData`} />
-              <InfoRow label="Format" value="JSON dari Backup BuRegDes" />
+              {/* Tahap awal: belum ada file dipilih */}
+              {!pendingFile && (
+                <>
+                  <div style={{
+                    padding: '10px 12px', borderRadius: 'var(--radius-md)',
+                    background: 'var(--warning-subtle)', border: '1px solid var(--warning-border)',
+                    fontSize: 12, color: 'var(--warning)',
+                    display: 'flex', gap: 8, alignItems: 'flex-start',
+                  }}>
+                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>
+                      Restore akan <strong>menimpa</strong> data tabel TA {year} dan info desa.
+                      Proses ini tidak bisa dibatalkan. File akan diperiksa dulu sebelum ditulis.
+                    </span>
+                  </div>
+                  <InfoRow label="Target" value={`data/TA${year}/tableData`} />
+                  <InfoRow label="Format" value="JSON dari Backup BuRegDes" />
 
-              {state === 'done' && restoreInfo && (
-                <div style={{
-                  marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                  background: 'var(--success-subtle)', border: '1px solid var(--success-border)',
-                  fontSize: 12, color: 'var(--success)',
-                  display: 'flex', gap: 8, alignItems: 'flex-start',
-                }}>
-                  <CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>{restoreInfo}</span>
-                </div>
+                  {state === 'done' && restoreInfo && (
+                    <div style={{
+                      marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
+                      background: 'var(--success-subtle)', border: '1px solid var(--success-border)',
+                      fontSize: 12, color: 'var(--success)',
+                      display: 'flex', gap: 8, alignItems: 'flex-start',
+                    }}>
+                      <CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>{restoreInfo}</span>
+                    </div>
+                  )}
+                  {state === 'error' && <ErrorBanner msg={errMsg} />}
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleRestoreFile}
+                    style={{ display: 'none' }}
+                  />
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={state === 'loading'}
+                    style={{
+                      width: '100%', marginTop: 14, padding: '12px 16px',
+                      borderRadius: 'var(--radius-md)', border: '1px solid var(--warning-border)',
+                      background: 'var(--warning-subtle)',
+                      color: state === 'loading' ? 'var(--text-muted)' : 'var(--warning)',
+                      fontSize: 14, fontWeight: 700,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                      cursor: state === 'loading' ? 'not-allowed' : 'pointer',
+                      opacity: state === 'loading' ? 0.72 : 1,
+                    }}
+                  >
+                    {state === 'loading' ? 'Memeriksa file...' : <><Upload size={16}/> Pilih File Backup (.json)</>}
+                  </button>
+                </>
               )}
-              {state === 'error' && <ErrorBanner msg={errMsg} />}
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={handleRestoreFile}
-                style={{ display: 'none' }}
-              />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={state === 'loading'}
-                style={{
-                  width: '100%', marginTop: 14, padding: '12px 16px',
-                  borderRadius: 'var(--radius-md)', border: '1px solid var(--warning-border)',
-                  background: 'var(--warning-subtle)',
-                  color: state === 'loading' ? 'var(--text-muted)' : 'var(--warning)',
-                  fontSize: 14, fontWeight: 700,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  cursor: state === 'loading' ? 'not-allowed' : 'pointer',
-                  opacity: state === 'loading' ? 0.72 : 1,
-                }}
-              >
-                {state === 'loading' ? 'Memproses file...' : <><Upload size={16}/> Pilih File Backup (.json)</>}
-              </button>
+              {/* Tahap konfirmasi: file sudah divalidasi, tampilkan preview + tombol konfirmasi */}
+              {pendingFile && validation && (
+                <>
+                  <InfoRow label="File" value={pendingFile.name} />
+                  {validation.meta?.exportedAt && (
+                    <InfoRow label="Dibuat" value={new Date(validation.meta.exportedAt).toLocaleString('id-ID')} />
+                  )}
+
+                  {validation.preview.length > 0 && (
+                    <div style={{ marginTop: 10 }}>
+                      <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 6px' }}>
+                        Akan ditulis
+                      </p>
+                      {validation.preview.map(p => (
+                        <InfoRow key={p.bookId} label={p.bookId} value={`${p.rowCount} baris`} />
+                      ))}
+                      {validation.hasDesaInfo && <InfoRow label="Info Desa" value="akan diperbarui" />}
+                    </div>
+                  )}
+
+                  {validation.issues.length > 0 && (
+                    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {validation.issues.map((issue, i) => (
+                        <div key={i} style={{
+                          padding: '8px 10px', borderRadius: 'var(--radius-sm)',
+                          background: issue.level === 'error' ? 'var(--danger-subtle)' : 'var(--warning-subtle)',
+                          border: `1px solid ${issue.level === 'error' ? 'var(--danger-border)' : 'var(--warning-border)'}`,
+                          fontSize: 11.5, color: issue.level === 'error' ? 'var(--danger)' : 'var(--warning)',
+                          display: 'flex', gap: 6, alignItems: 'flex-start',
+                        }}>
+                          <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                          <span>{issue.message}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {!validation.valid && (
+                    <div style={{
+                      marginTop: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)',
+                      background: 'var(--danger-subtle)', border: '1px solid var(--danger-border)',
+                      fontSize: 12, color: 'var(--danger)', fontWeight: 600,
+                    }}>
+                      File ini tidak bisa direstore — lihat masalah di atas. Pilih file lain.
+                    </div>
+                  )}
+
+                  {state === 'error' && <ErrorBanner msg={errMsg} />}
+
+                  <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+                    <button
+                      onClick={handleCancelRestore}
+                      disabled={state === 'loading'}
+                      style={{
+                        flex: 1, padding: '12px 16px', borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border)', background: 'transparent',
+                        color: 'var(--text-secondary)', fontSize: 14, fontWeight: 600,
+                        cursor: state === 'loading' ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      Batal
+                    </button>
+                    {validation.valid && (
+                      <button
+                        onClick={handleConfirmRestore}
+                        disabled={state === 'loading'}
+                        style={{
+                          flex: 2, padding: '12px 16px', borderRadius: 'var(--radius-md)',
+                          border: 'none', background: 'var(--warning)',
+                          color: '#1a1200', fontSize: 14, fontWeight: 700,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                          cursor: state === 'loading' ? 'not-allowed' : 'pointer',
+                          opacity: state === 'loading' ? 0.75 : 1,
+                        }}
+                      >
+                        {state === 'loading' ? 'Menulis data...' : <><AlertTriangle size={15}/> Ya, Timpa & Restore</>}
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -446,6 +564,34 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
 }
 
 // ── Helper components ─────────────────────────
+// Fase audit 2026-08: InfoRow sebelumnya didefinisikan DI DALAM
+// fungsi ExportModal — React membuat ulang komponen ini setiap
+// render, yang berisiko reset state internal secara tak terduga
+// (ESLint react-hooks/static-components). Dipindah ke top-level
+// file, sejajar dengan EmptyWarning/ErrorBanner/ExportBtn di bawah
+// yang sudah benar sejak awal.
+//
+// Catatan (refactoring 2026-08): app/app/_components/SettingsInfoRow.tsx
+// punya nama & props serupa ("label"/"value") tapi styling BERBEDA
+// (alignItems, padding, font-size) — sengaja DIBERI NAMA BEDA
+// (bukan "InfoRow" juga) supaya jelas ini dua komponen terpisah untuk
+// konteks berbeda, TIDAK disatukan (menghindari risiko mengubah
+// tampilan salah satu). Jangan disamakan nama/digabung tanpa sengaja.
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
+      padding: '7px 0', borderBottom: '1px solid var(--border)',
+    }}>
+      <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0, marginRight: 12 }}>
+        {label}
+      </span>
+      <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600, textAlign: 'right' }}>
+        {value}
+      </span>
+    </div>
+  )
+}
 
 function EmptyWarning() {
   return (

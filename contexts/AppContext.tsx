@@ -2,6 +2,20 @@
 // ─────────────────────────────────────────────
 // BuRegDes Next — AppContext
 // Global state: activeBook, activeYear, isOnline, toast
+//
+// Fase audit 2026-08:
+// - toast: sebelumnya satu slot tunggal — toast kedua yang
+//   masuk sebelum toast pertama selesai tampil akan langsung
+//   MENIMPA toast pertama (setToast overwrite), bukan mengantre.
+//   Sekarang toast adalah ANTREAN (array) — tiap showToast()
+//   menambah ke antrean, komponen Toast menampilkan satu per
+//   satu sampai antrean habis. Tidak ada notifikasi yang hilang
+//   lagi walau beberapa dipanggil cepat berurutan (mis. saat
+//   simpan banyak field sekaligus).
+// - searchQuery: sekarang juga membawa filteredCount/totalCount
+//   agar Header bisa menampilkan badge hasil pencarian yang
+//   akurat, alih-alih hardcode "0/0". page.tsx (yang punya akses
+//   ke data & hasil filter) yang memanggil setSearchCounts().
 // ─────────────────────────────────────────────
 
 import {
@@ -15,7 +29,7 @@ import {
 } from 'react'
 import { db } from '@/lib/firebase'
 import { ref, onValue } from 'firebase/database'
-import { BOOKS, YEARS, DEFAULT_YEAR } from '@/constants/books'
+import { BOOKS, DEFAULT_YEAR } from '@/constants/books'
 import type { BookDef, ToastMessage } from '@/types'
 
 interface AppContextValue {
@@ -24,11 +38,17 @@ interface AppContextValue {
   activeYear: string
   setActiveYear: (year: string) => void
   isOnline: boolean
-  toast: ToastMessage | null
+  /** Antrean toast — biasanya 0 atau 1 elemen terlihat, tapi bisa lebih saat menunggu giliran tampil. */
+  toastQueue: ToastMessage[]
   showToast: (msg: Omit<ToastMessage, 'id'>) => void
+  /** Menutup toast yang sedang tampil (elemen pertama di antrean) lebih awal. */
   dismissToast: () => void
   searchQuery: string
   setSearchQuery: (q: string) => void
+  /** Jumlah hasil pencarian saat ini & total baris — untuk badge "x/y" di Header. */
+  filteredCount: number
+  totalCount: number
+  setSearchCounts: (filtered: number, total: number) => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -37,8 +57,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeBook, setActiveBook] = useState<BookDef>(BOOKS[0])
   const [activeYear, setActiveYear] = useState<string>(DEFAULT_YEAR)
   const [isOnline, setIsOnline]     = useState(true)
-  const [toast, setToast]           = useState<ToastMessage | null>(null)
+  const [toastQueue, setToastQueue] = useState<ToastMessage[]>([])
   const [searchQuery, setSearchQuery] = useState<string>('')
+  const [filteredCount, setFilteredCount] = useState(0)
+  const [totalCount, setTotalCount]       = useState(0)
   const toastTimer                  = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Firebase connection monitor
@@ -50,16 +72,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => unsub()
   }, [])
 
-  const showToast = useCallback((msg: Omit<ToastMessage, 'id'>) => {
+  // Saat elemen pertama antrean berubah (toast baru tampil / toast
+  // sebelumnya selesai), jadwalkan auto-dismiss untuk elemen itu.
+  useEffect(() => {
     if (toastTimer.current) clearTimeout(toastTimer.current)
-    const id = Date.now().toString()
-    setToast({ ...msg, id })
-    toastTimer.current = setTimeout(() => setToast(null), msg.duration ?? 3000)
+    if (toastQueue.length === 0) return
+
+    const current = toastQueue[0]
+    toastTimer.current = setTimeout(() => {
+      setToastQueue(q => q.slice(1))
+    }, current.duration ?? 3000)
+
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+    }
+  }, [toastQueue])
+
+  const showToast = useCallback((msg: Omit<ToastMessage, 'id'>) => {
+    const id = `${Date.now().toString()}-${Math.random().toString(36).slice(2, 6)}`
+    setToastQueue(q => [...q, { ...msg, id }])
   }, [])
 
   const dismissToast = useCallback(() => {
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    setToast(null)
+    setToastQueue(q => q.slice(1))
+  }, [])
+
+  const setSearchCounts = useCallback((filtered: number, total: number) => {
+    setFilteredCount(filtered)
+    setTotalCount(total)
   }, [])
 
   return (
@@ -67,8 +107,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeBook, setActiveBook,
       activeYear, setActiveYear,
       isOnline,
-      toast, showToast, dismissToast,
+      toastQueue, showToast, dismissToast,
       searchQuery, setSearchQuery,
+      filteredCount, totalCount, setSearchCounts,
     }}>
       {children}
     </AppContext.Provider>

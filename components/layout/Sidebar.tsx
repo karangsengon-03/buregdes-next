@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────
 
 import { useEffect } from 'react'
+import Image from 'next/image'
 import { useRouter, usePathname } from 'next/navigation'
 import {
   X, BookOpen, LogOut, User, ChevronRight,
@@ -17,6 +18,8 @@ import { useApp }      from '@/contexts/AppContext'
 import { useAuth }     from '@/hooks/useAuth'
 import { BOOKS, YEARS } from '@/constants/books'
 import { APP_VERSION } from '@/hooks/useSettings'
+import { Z } from '@/constants/z-index'
+import { ROUTES } from '@/constants/routes'
 
 interface SidebarProps {
   open: boolean
@@ -24,7 +27,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ open, onClose }: SidebarProps) {
-  const { activeBook, setActiveBook, isOnline, activeYear, setActiveYear } = useApp()
+  const { activeBook, setActiveBook, activeYear, setActiveYear } = useApp()
   const { user, logout } = useAuth()
   const router   = useRouter()
   const pathname = usePathname()
@@ -47,22 +50,22 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const handleSelectBook = (book: typeof BOOKS[0]) => {
     setActiveBook(book)
     // Kalau sedang di halaman selain /app, kembali ke /app
-    if (pathname !== '/app') router.push('/app')
+    if (pathname !== ROUTES.APP) router.push(ROUTES.APP)
     onClose()
   }
 
   const handleSettings = () => {
-    router.push('/app/settings')
+    router.push(ROUTES.SETTINGS)
     onClose()
   }
 
   const handleLogout = async () => {
     onClose()
     await logout()
-    router.replace('/login')
+    router.replace(ROUTES.LOGIN)
   }
 
-  const isSettings = pathname === '/app/settings'
+  const isSettings = pathname === ROUTES.SETTINGS
 
   return (
     <>
@@ -71,7 +74,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         onClick={onClose}
         aria-hidden="true"
         style={{
-          position: 'fixed', inset: 0, zIndex: 40,
+          position: 'fixed', inset: 0, zIndex: Z.OVERLAY_BACKDROP,
           background: 'rgba(0,0,0,0.6)',
           backdropFilter: open ? 'blur(3px)' : 'none',
           opacity: open ? 1 : 0,
@@ -85,7 +88,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         className="will-animate"
         aria-label="Sidebar navigasi"
         style={{
-          position: 'fixed', left: 0, top: 0, bottom: 0, zIndex: 50,
+          position: 'fixed', left: 0, top: 0, bottom: 0, zIndex: Z.OVERLAY_PANEL,
           width: 288, maxWidth: '88vw',
           display: 'flex', flexDirection: 'column',
           background: 'var(--bg-sidebar)',
@@ -112,11 +115,16 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {/* Logo */}
-            <img
+            {/* Fase verifikasi 2026-08: <img> → next/image untuk hilangkan
+                ESLint no-img-element warning. Dimensi width/height diambil
+                PERSIS dari style inline lama (36×36) — tampilan tidak
+                berubah sama sekali. */}
+            <Image
               src="/icons/icon-192.png"
               alt="BuRegDes Next"
+              width={36}
+              height={36}
               style={{
-                width: 36, height: 36,
                 borderRadius: 9,
                 objectFit: 'contain',
                 flexShrink: 0,

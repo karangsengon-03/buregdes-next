@@ -1,50 +1,91 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Eye, EyeOff, Sun, Moon, LogIn, ArrowRight, RefreshCw, Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { loadSession, getSavedPassword, getTheme, setTheme } from '@/lib/session'
+import { useDesaInfo } from '@/hooks/useDesaInfo'
+import { loadSession, getSavedPassword, setTheme } from '@/lib/session'
 import { APP_VERSION } from '@/hooks/useSettings'
+import { ROUTES } from '@/constants/routes'
+
+// Fase audit 2026-08: sebelumnya theme dibaca dari localStorage lewat
+// useEffect + setState (di-flag ESLint set-state-in-effect, sama alasan
+// seperti di Header.tsx — ini baca sistem eksternal, bukan derivasi
+// props/state). Sumber kebenaran dipakai sama seperti Header.tsx: atribut
+// data-theme di <html> (bukan localStorage langsung), disubscribe lewat
+// MutationObserver — jadi toggleTheme di komponen ini maupun perubahan
+// tema dari komponen lain sama-sama otomatis tercermin di sini.
+function subscribeThemeAttr(callback: () => void) {
+  const observer = new MutationObserver(callback)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => observer.disconnect()
+}
+function getThemeSnapshot(): 'dark' | 'light' {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+}
+function getThemeServerSnapshot(): 'dark' | 'light' { return 'dark' }
 
 export default function LoginPage() {
   const router  = useRouter()
   const { status, error, isLoading, login, lanjut, gantiAkun } = useAuth()
+  // Fase audit 2026-08: sebelumnya nama desa di layar login hardcode
+  // "Desa Karang Sengon" — salah untuk deployment di desa lain. Sekarang
+  // dibaca dari RTDB seperti komponen lain (mis. Header), dengan fallback
+  // yang sama seperti sebelumnya kalau data belum termuat/kosong.
+  const { desaInfo } = useDesaInfo()
+  const desaNama      = desaInfo?.desa      || 'Desa Karang Sengon'
+  const desaKecamatan = desaInfo?.kecamatan || 'Klabang'
+  const desaKabupaten = desaInfo?.kabupaten || 'Bondowoso'
 
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
   const [showPwd,  setShowPwd]  = useState(false)
-  const [theme,    setThemeState] = useState<'dark'|'light'>('dark')
-  const [mounted,  setMounted]  = useState(false)
-
-  // Theme init
-  useEffect(() => {
-    setMounted(true)
-    setThemeState(getTheme())
-  }, [])
+  const theme = useSyncExternalStore(subscribeThemeAttr, getThemeSnapshot, getThemeServerSnapshot)
+  // mounted: murni pertanyaan "apakah kode ini jalan di client" — bisa
+  // dihitung langsung lewat lazy initializer, tidak perlu useEffect.
+  const [mounted]  = useState(() => typeof window !== 'undefined')
 
   // Redirect jika sudah authenticated
   useEffect(() => {
     if (status === 'authenticated') {
-      router.replace('/app')
+      router.replace(ROUTES.APP)
     }
   }, [status, router])
 
   // Prefill email + password saat form tampil
+  //
+  // Fase audit 2026-08: di-flag ESLint set-state-in-effect, TAPI ini
+  // pola "fetching data" yang diakui resmi React sebagai valid use case
+  // untuk Effect (react.dev/learn/you-might-not-need-an-effect#fetching-data):
+  // data (session localStorage + password terdekripsi via Web Crypto,
+  // keduanya async & dari sistem eksternal) perlu tetap sinkron SELAMA
+  // form ini terlihat (status==='form'), bukan derivasi dari props/state
+  // React yang sudah tersedia saat render. Cleanup lewat `cancelled`
+  // sudah diterapkan sesuai rekomendasi resmi untuk mencegah race
+  // condition (respons telat menimpa state setelah effect di-cleanup).
   useEffect(() => {
-    if (status === 'form') {
-      const session = loadSession()
-      if (session?.email) setEmail(session.email)
-      const saved = session ? getSavedPassword(session) : null
-      if (saved) setPassword(saved)
+    if (status !== 'form') return
+    let cancelled = false
+    const session = loadSession()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (session?.email) setEmail(session.email)
+    if (session) {
+      // getSavedPassword sekarang async (mendekripsi via Web Crypto)
+      getSavedPassword(session).then(saved => {
+        if (!cancelled && saved) setPassword(saved)
+      })
     }
+    return () => { cancelled = true }
   }, [status])
 
   const toggleTheme = useCallback(() => {
     const next = theme === 'dark' ? 'light' : 'dark'
-    setThemeState(next)
     setTheme(next)
     document.documentElement.setAttribute('data-theme', next)
+    // Tidak perlu setState manual — useSyncExternalStore di atas otomatis
+    // sinkron lewat MutationObserver begitu atribut data-theme berubah.
   }, [theme])
 
   const handleLogin = async () => {
@@ -97,16 +138,16 @@ export default function LoginPage() {
         {status === 'session' && session && (
           <div className="login-card animate-fade-up">
             <div className="card-logo-wrap">
-              <img src="/icons/icon-192.png" alt="BuRegDes" className="card-logo-img" />
+              <Image src="/icons/icon-192.png" alt="BuRegDes" width={80} height={80} className="card-logo-img" />
             </div>
 
             <div className="card-brand">BuRegDes</div>
             <div className="card-brand-ver">{`Next · v${APP_VERSION}`}</div>
             <div className="card-sub">Buku Register Administrasi Desa</div>
             <div className="card-desa">
-              Desa Karang Sengon<br />
+              {desaNama}<br />
               <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                Kec. Klabang · Kab. Bondowoso
+                Kec. {desaKecamatan} · Kab. {desaKabupaten}
               </span>
             </div>
 
@@ -138,7 +179,7 @@ export default function LoginPage() {
               <span className="btn-inner"><RefreshCw size={14} /> Ganti Akun</span>
             </button>
 
-            <p className="login-copy">© 2026 Pemerintah Desa Karang Sengon</p>
+            <p className="login-copy">&copy; {new Date().getFullYear()} Pemerintah {desaNama}</p>
           </div>
         )}
 
@@ -146,16 +187,16 @@ export default function LoginPage() {
         {status === 'form' && (
           <div className="login-card animate-fade-up">
             <div className="card-logo-wrap">
-              <img src="/icons/icon-192.png" alt="BuRegDes" className="card-logo-img" />
+              <Image src="/icons/icon-192.png" alt="BuRegDes" width={80} height={80} className="card-logo-img" />
             </div>
 
             <div className="card-brand">BuRegDes</div>
             <div className="card-brand-ver">{`Next · v${APP_VERSION}`}</div>
             <div className="card-sub">Buku Register Administrasi Desa</div>
             <div className="card-desa">
-              Desa Karang Sengon<br />
+              {desaNama}<br />
               <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                Kec. Klabang · Kab. Bondowoso
+                Kec. {desaKecamatan} · Kab. {desaKabupaten}
               </span>
             </div>
 
@@ -221,7 +262,7 @@ export default function LoginPage() {
             </button>
 
             <p className="login-hint">Hubungi admin desa untuk mendapatkan akun</p>
-            <p className="login-copy">© 2026 Pemerintah Desa Karang Sengon</p>
+            <p className="login-copy">&copy; {new Date().getFullYear()} Pemerintah {desaNama}</p>
           </div>
         )}
 

@@ -3,12 +3,24 @@
 // BuRegDes Next — useDesaInfo
 // Firebase RTDB listener + update untuk info desa
 // Path: desaInfo (ROOT level)
+//
+// Fase audit 2026-08: sebelumnya default status 'idle' lalu di-set
+// 'loading' lewat setState di awal useEffect (dependency array kosong,
+// jadi effect ini hanya jalan sekali saat mount) — di-flag ESLint
+// set-state-in-effect. Karena effect ini SELALU langsung mulai loading
+// begitu komponen mount (tidak ada fase 'idle' yang teramati terpisah
+// dari 'loading' di UI manapun), default state langsung dijadikan
+// 'loading' — menghilangkan kebutuhan setState di awal effect sama
+// sekali, bukan sekadar membungkam linter.
 // ─────────────────────────────────────────────
 
 import { useState, useEffect, useCallback } from 'react'
 import { db } from '@/lib/firebase'
 import { ref, onValue, update, off } from 'firebase/database'
 import type { DesaInfo } from '@/types'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('useDesaInfo')
 
 export const DEFAULT_DESA_INFO: DesaInfo = {
   desa: '',
@@ -22,16 +34,15 @@ const RTDB_PATH = 'desaInfo'
 
 interface UseDesaInfoReturn {
   desaInfo: DesaInfo
-  status: 'idle' | 'loading' | 'ready' | 'error'
+  status: 'loading' | 'ready' | 'error'
   updateDesaInfo: (data: Partial<DesaInfo>) => Promise<void>
 }
 
 export function useDesaInfo(): UseDesaInfoReturn {
   const [desaInfo, setDesaInfo] = useState<DesaInfo>(DEFAULT_DESA_INFO)
-  const [status, setStatus]     = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const [status, setStatus]     = useState<'loading' | 'ready' | 'error'>('loading')
 
   useEffect(() => {
-    setStatus('loading')
     const infoRef = ref(db, RTDB_PATH)
 
     const unsub = onValue(
@@ -45,7 +56,7 @@ export function useDesaInfo(): UseDesaInfoReturn {
         setStatus('ready')
       },
       (err) => {
-        console.error('useDesaInfo error:', err)
+        log.error('Gagal memuat info desa', err)
         setStatus('error')
       }
     )

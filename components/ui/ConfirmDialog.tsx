@@ -6,6 +6,7 @@
 
 import { useEffect } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
+import { Z } from '@/constants/z-index'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -45,7 +46,7 @@ export function ConfirmDialog({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 200,
+        zIndex: Z.DIALOG, // disamakan dengan LockModal (sebelumnya 200, LockModal 1000 — inkonsistensi kecil, keduanya sama-sama dialog blocking paling atas)
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

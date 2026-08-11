@@ -5,11 +5,25 @@
 // lalu inject print area + trigger window.print()
 // ─────────────────────────────────────────────
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { Printer, X, FileText, Filter, Check, AlertTriangle } from 'lucide-react'
 import { useDesaInfo } from '@/hooks/useDesaInfo'
-import { usePrint } from '@/hooks/usePrint'
+import { escapeHtml } from '@/lib/html'
+import { Z } from '@/constants/z-index'
 import type { BookDef, BookRow } from '@/types'
+
+// Fase audit 2026-08: buildPrintContent menyusun HTML lewat string
+// template dan sebelumnya menyisipkan nilai kolom tabel (data bebas
+// yang diketik user) langsung tanpa escaping — kalau salah satu kolom
+// teks bebas (mis. Tentang, Uraian) berisi karakter HTML seperti
+// "<script>", itu akan tereksekusi saat window print dibuka (stored
+// XSS). Sekarang semua nilai dinamis — isi kolom tabel MAUPUN info
+// desa dari RTDB (juga data yang bisa diedit manusia lewat halaman
+// Pengaturan) — melewati escapeHtml() (lib/html.ts, diekstrak supaya
+// bisa dites terisolasi — lihat lib/html.test.ts) dulu sebelum masuk
+// ke string HTML. Markup HTML aplikasi sendiri (tag <div>, style, dst)
+// tidak disentuh — hanya nilai yang berasal dari data, bukan dari kode.
+
 
 interface PrintModalProps {
   open:      boolean
@@ -31,38 +45,46 @@ export function PrintModal({
   onClose,
 }: PrintModalProps) {
   const { desaInfo }    = useDesaInfo()
-  const { triggerPrint } = usePrint()
 
   type Scope = 'all' | 'filtered'
   const [scope, setScope] = useState<Scope>('all')
 
-  // Reset scope ke 'all' setiap buka modal
-  useEffect(() => {
+  // Fase audit 2026-08: sebelumnya reset scope lewat useEffect dengan
+  // dependency [open, isFiltering] — di-flag ESLint set-state-in-effect.
+  // PrintModal selalu mounted (page.tsx merender <PrintModal open=.../>
+  // secara permanen), sama seperti LockModal — dipakai pola resmi
+  // "adjust state during rendering", bandingkan open+isFiltering dengan
+  // nilai render sebelumnya.
+  const [prevOpenFilter, setPrevOpenFilter] = useState(`${open}|${isFiltering}`)
+  const openFilterKey = `${open}|${isFiltering}`
+  if (openFilterKey !== prevOpenFilter) {
+    setPrevOpenFilter(openFilterKey)
     if (open) setScope(isFiltering ? 'filtered' : 'all')
-  }, [open, isFiltering])
+  }
 
   // Baris yang akan dicetak sesuai scope
   const targetRows = scope === 'filtered' ? filtered : rows
 
   // ── Build print HTML ──────────────────────
   const buildPrintContent = useCallback(() => {
-    const desaNama    = desaInfo.desa       || '—'
-    const kecamatan   = desaInfo.kecamatan  || '—'
-    const kabupaten   = desaInfo.kabupaten  || '—'
-    const provinsi    = desaInfo.provinsi   || '—'
-    const tahunDesa   = desaInfo.tahun      || year
+    const desaNama    = escapeHtml(desaInfo.desa      || '—')
+    const kecamatan   = escapeHtml(desaInfo.kecamatan || '—')
+    const kabupaten   = escapeHtml(desaInfo.kabupaten || '—')
+    const provinsi    = escapeHtml(desaInfo.provinsi  || '—')
+    const tahunDesa   = escapeHtml(String(desaInfo.tahun || year))
 
-    // Header kolom
+    // Header kolom (col.l berasal dari constants/books.ts — statis,
+    // bukan data user — tapi tetap di-escape untuk konsisten & jaga-jaga)
     const headerCells = book.cols
-      .map(col => `<th>${col.l}</th>`)
+      .map(col => `<th>${escapeHtml(col.l)}</th>`)
       .join('')
 
-    // Baris data
+    // Baris data — nilai kolom BERASAL DARI INPUT USER, wajib escape
     const bodyRows = targetRows.map((row, idx) => {
       const cells = book.cols.map(col => {
         const val = row[col.k]
         const display = (val !== undefined && val !== null && val !== '')
-          ? String(val) : ''
+          ? escapeHtml(String(val)) : ''
         return `<td class="${col.type === 'mono' ? 'mono' : ''}">${display}</td>`
       }).join('')
       return `<tr class="${idx % 2 === 1 ? 'alt' : ''}">${cells}</tr>`
@@ -325,7 +347,7 @@ export function PrintModal({
           position: 'fixed', inset: 0,
           background: 'rgba(0,0,0,0.6)',
           backdropFilter: 'blur(3px)',
-          zIndex: 40,
+          zIndex: Z.OVERLAY_BACKDROP,
           animation: 'fadeIn 180ms ease',
         }}
       />
@@ -338,7 +360,7 @@ export function PrintModal({
           background: 'var(--bg-elevated)',
           borderRadius: '18px 18px 0 0',
           padding: '0 0 env(safe-area-inset-bottom)',
-          zIndex: 50,
+          zIndex: Z.OVERLAY_PANEL,
           animation: 'slideUp 220ms ease',
           maxHeight: '85vh',
           overflowY: 'auto',

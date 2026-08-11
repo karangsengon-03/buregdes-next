@@ -1,197 +1,34 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — /app/settings page (Session 6)
+// BuRegDes Next — /app/settings page (Session 6, refactored 2026-08)
 // Halaman Pengaturan: Info Desa + Tahun Aktif + Tentang
+//
+// Refactoring 2026-08: 4 komponen helper (Section, FieldRow,
+// YearButton, InfoRow) yang sebelumnya didefinisikan inline di file
+// ini dipindah ke app/app/_components/ — TANPA perubahan perilaku.
+// SettingsPage sendiri tidak dipecah lebih jauh (sudah cukup ringkas
+// setelah 4 helper diekstrak, dan setiap section punya alasan kuat
+// untuk tetap satu tempat: semuanya berbagi state draft/dirty yang
+// sama).
 // ─────────────────────────────────────────────
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import {
-  MapPin, CheckCircle2, AlertTriangle, ChevronDown,
-  Info, Wifi, Building2, Save,
-  ChevronRight, ShieldCheck, KeyRound} from 'lucide-react'
+  MapPin, CheckCircle2, AlertTriangle,
+  Info, Building2, Save, Calendar,
+  ShieldCheck, KeyRound} from 'lucide-react'
 import { useSettings, APP_VERSION, APP_NAME, APP_DESC } from '@/hooks/useSettings'
 import { useLock } from '@/hooks/useLock'
 import { LockModal } from '@/components/ui/LockModal'
 import type { LockModalMode } from '@/components/ui/LockModal'
+import { createLogger } from '@/lib/logger'
 
-// ── Section wrapper ───────────────────────────
-function Section({
-  icon,
-  title,
-  subtitle,
-  badge,
-  children}: {
-  icon: React.ReactNode
-  title: string
-  subtitle?: string
-  badge?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div
-      style={{
-        background: 'var(--bg-card)',
-        borderRadius: 'var(--radius-lg)',
-        border: '1px solid var(--border)',
-        overflow: 'hidden',
-        marginBottom: 12}}
-    >
-      {/* Section header */}
-      <div
-        style={{
-          padding: '14px 16px 10px',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10}}
-      >
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 9,
-            background: 'var(--accent-subtle)',
-            border: '1px solid var(--accent-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0}}
-        >
-          {icon}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-            {title}
-          </p>
-          {subtitle && (
-            <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-              {subtitle}
-            </p>
-          )}
-        </div>
-        {badge}
-      </div>
+const log = createLogger('SettingsPage')
 
-      {/* Section content */}
-      <div style={{ padding: '14px 16px' }}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-// ── Field row (label + input) ─────────────────
-function FieldRow({
-  label,
-  value,
-  onChange,
-  placeholder,
-  type = 'text',
-  disabled}: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  placeholder?: string
-  type?: string
-  disabled?: boolean
-}) {
-  return (
-    <div style={{ marginBottom: 12 }}>
-      <label
-        style={{
-          display: 'block',
-          fontSize: 11,
-          fontWeight: 600,
-          color: 'var(--text-muted)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.06em',
-          marginBottom: 5}}
-      >
-        {label}
-      </label>
-      <input
-        type={type}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        style={{
-          width: '100%',
-          padding: '9px 12px',
-          borderRadius: 'var(--radius-md)',
-          border: '1.5px solid var(--border)',
-          background: disabled ? 'var(--bg-app)' : 'var(--bg-input)',
-          color: disabled ? 'var(--text-muted)' : 'var(--text-primary)',
-          fontSize: 13,
-          outline: 'none',
-          boxSizing: 'border-box',
-          transition: 'border-color var(--transition-fast)',
-          cursor: disabled ? 'not-allowed' : 'text'}}
-        onFocus={e => {
-          if (!disabled) e.currentTarget.style.borderColor = 'var(--border-focus)'
-        }}
-        onBlur={e => {
-          e.currentTarget.style.borderColor = 'var(--border)'
-        }}
-      />
-    </div>
-  )
-}
-
-// ── Year selector button ──────────────────────
-function YearButton({
-  year,
-  active,
-  onClick}: {
-  year: string
-  active: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        flex: 1,
-        padding: '10px 4px',
-        borderRadius: 'var(--radius-md)',
-        border: active ? '1.5px solid var(--accent)' : '1.5px solid var(--border)',
-        background: active ? 'var(--accent-subtle)' : 'var(--bg-input)',
-        color: active ? 'var(--accent)' : 'var(--text-secondary)',
-        fontSize: 13,
-        fontWeight: active ? 700 : 500,
-        fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
-        cursor: 'pointer',
-        transition: 'all var(--transition-fast)'}}
-    >
-      {year}
-    </button>
-  )
-}
-
-// ── Info row (label + value, read-only) ───────
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: '9px 0',
-        borderBottom: '1px solid var(--border)'}}
-    >
-      <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{label}</span>
-      <span
-        style={{
-          fontSize: 12,
-          fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
-          color: 'var(--text-secondary)',
-          fontWeight: 600}}
-      >
-        {value}
-      </span>
-    </div>
-  )
-}
+import { Section }    from '../_components/Section'
+import { FieldRow }   from '../_components/FieldRow'
+import { YearButton } from '../_components/YearButton'
+import { SettingsInfoRow } from '../_components/SettingsInfoRow'
 
 // ── Main Settings page ────────────────────────
 export default function SettingsPage() {
@@ -232,9 +69,28 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty]   = useState(false)
 
-  // Sync draft saat data pertama kali masuk dari RTDB
-  useEffect(() => {
-    if (desaStatus === 'ready' && !dirty) {
+  // Sync draft saat data pertama kali masuk dari RTDB, ATAU saat
+  // desaInfo berubah dari perangkat/tab lain — SELAMA user belum
+  // mengetik apa pun di form ini (dirty=false).
+  //
+  // Fase audit 2026-08: sebelumnya dependency array sengaja hanya
+  // [desaStatus] (exhaustive-deps dinonaktifkan manual) — jadi kalau
+  // desaInfo berubah karena diedit dari perangkat lain SAAT halaman
+  // ini terbuka lama tanpa diedit di sini, draft tidak ikut sinkron
+  // sampai reload manual. Sempat diperbaiki lewat useEffect dengan
+  // desaInfo sebagai dependency tambahan, tapi itu di-flag ESLint
+  // set-state-in-effect (pola "Adjusting state on prop/data change in
+  // an Effect"). Sekarang dipakai pola resmi "adjust state during
+  // rendering" (react.dev/learn/you-might-not-need-an-effect#adjusting-
+  // some-state-when-a-prop-changes) — bandingkan desaInfoKey dengan
+  // nilai dari render sebelumnya LANGSUNG saat render. Guard !dirty
+  // tetap dipertahankan supaya perubahan yang sedang diketik user
+  // tidak pernah tertimpa otomatis.
+  const desaInfoKey = JSON.stringify(desaInfo)
+  const [prevDesaInfoKey, setPrevDesaInfoKey] = useState(desaInfoKey)
+  if (desaStatus === 'ready' && desaInfoKey !== prevDesaInfoKey) {
+    setPrevDesaInfoKey(desaInfoKey)
+    if (!dirty) {
       setDraft({
         desa:      desaInfo.desa       ?? '',
         kecamatan: desaInfo.kecamatan  ?? '',
@@ -242,8 +98,7 @@ export default function SettingsPage() {
         provinsi:  desaInfo.provinsi   ?? '',
         tahun:     desaInfo.tahun      ?? ''})
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desaStatus])
+  }
 
   const setField = useCallback((field: string, value: string) => {
     setDraft(prev => ({ ...prev, [field]: value }))
@@ -260,7 +115,8 @@ export default function SettingsPage() {
       await updateDesaInfo(draft)
       showToast({ message: 'Info desa berhasil disimpan', variant: 'success' })
       setDirty(false)
-    } catch {
+    } catch (err) {
+      log.error('Gagal menyimpan info desa', err)
       showToast({ message: 'Gagal menyimpan info desa', variant: 'error' })
     } finally {
       setSaving(false)
@@ -431,6 +287,32 @@ export default function SettingsPage() {
           )}
         </Section>
 
+        {/* ── Section: Tahun Aktif ────────────── */}
+        {/* Fase audit 2026-08: sebelumnya YearButton & handleYearChange
+            sudah lengkap ditulis (dan availableYears sudah diambil dari
+            useSettings) tapi tidak pernah dirender di sini — satu-satunya
+            cara ganti tahun aktif hanya lewat dropdown di Sidebar.
+            Sekarang direnderkan sebagai kontrol tersendiri di halaman
+            Pengaturan, sesuai comment file "Info Desa + Tahun Aktif +
+            Tentang" — Sidebar tetap berfungsi seperti biasa (tidak
+            diubah), ini hanya menambah tempat kedua yang lebih terlihat. */}
+        <Section
+          icon={<Calendar size={16} style={{ color: 'var(--accent)' }} />}
+          title="Tahun Aktif"
+          subtitle="Tahun anggaran yang sedang dikerjakan"
+        >
+          <div style={{ display: 'flex', gap: 8 }}>
+            {availableYears.map(y => (
+              <YearButton
+                key={y}
+                year={y}
+                active={y === activeYear}
+                onClick={() => handleYearChange(y)}
+              />
+            ))}
+          </div>
+        </Section>
+
                 {/* ── Section: Keamanan ──────────────── */}
         <Section
           icon={<ShieldCheck size={16} style={{ color: 'var(--warning)' }} />}
@@ -521,9 +403,9 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <InfoRow label="Versi" value={`v${APP_VERSION}`} />
-          <InfoRow label="Stack" value="Next.js · Firebase · TypeScript" />
-          <InfoRow label="Deploy" value="Vercel · Auto" />
+          <SettingsInfoRow label="Versi" value={`v${APP_VERSION}`} />
+          <SettingsInfoRow label="Stack" value="Next.js · Firebase · TypeScript" />
+          <SettingsInfoRow label="Deploy" value="Vercel · Auto" />
 
                   </Section>
 
@@ -533,7 +415,6 @@ export default function SettingsPage() {
       <LockModal
         open={lockOpen}
         mode={lockMode}
-        hasMasterHash={hasMasterHash}
         onClose={() => setLockOpen(false)}
         onSetPin={setPin}
         onUnlock={unlock}

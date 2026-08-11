@@ -14,6 +14,9 @@ import {
 } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { saveSession, loadSession, getSavedPassword } from '@/lib/session'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('useAuth')
 
 export type AuthStatus = 'loading' | 'session' | 'form' | 'authenticated'
 
@@ -45,7 +48,9 @@ export function useAuth() {
       if (firebaseUser) {
         const session = loadSession()
         const username = firebaseUser.displayName || session?.username || firebaseUser.email!.split('@')[0]
-        saveSession({ email: firebaseUser.email!, username })
+        // Tidak menyimpan password baru di sini (tanpa argumen ke-2)
+        // — hanya memperbarui email/username, jadi tidak perlu await.
+        void saveSession({ email: firebaseUser.email!, username })
         setUser(firebaseUser)
         setStatus('authenticated')
       } else {
@@ -67,7 +72,7 @@ export function useAuth() {
       await setPersistence(auth, browserLocalPersistence)
       const cred = await signInWithEmailAndPassword(auth, email, password)
       const username = cred.user.displayName || email.split('@')[0]
-      saveSession({ email, username }, password)
+      await saveSession({ email, username }, password)
     } catch (e: unknown) {
       const err = e as AuthError
       setError(friendlyError(err.code))
@@ -87,15 +92,19 @@ export function useAuth() {
     }
 
     // Coba auto-login dengan saved credentials
-    const savedPwd = getSavedPassword(session)
+    // (getSavedPassword sekarang async — mendekripsi via Web Crypto —
+    // jadi WAJIB di-await; sebelumnya baris ini mengirim Promise object
+    // sebagai password ke Firebase, yang selalu gagal login diam-diam.)
+    const savedPwd = await getSavedPassword(session)
     if (session.email && savedPwd) {
       setIsLoading(true)
       try {
         await setPersistence(auth, browserLocalPersistence)
         const cred = await signInWithEmailAndPassword(auth, session.email, savedPwd)
         const username = cred.user.displayName || session.username || session.email.split('@')[0]
-        saveSession({ email: session.email, username }, savedPwd)
-      } catch {
+        await saveSession({ email: session.email, username }, savedPwd)
+      } catch (err) {
+        log.warn('Auto-login gagal, tampilkan form', err)
         setStatus('form')
       } finally {
         setIsLoading(false)

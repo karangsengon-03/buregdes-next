@@ -2,15 +2,17 @@
 // BuRegDes Next — Header (UI/UX Upgrade)
 // Baris 1: Hamburger | BUKU REGISTER / Desa Karang Sengon | Offline · Presence · Tema · Cari
 
-import { useCallback, useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { Menu, Sun, Moon, Search, X } from 'lucide-react'
 import { useApp }       from '@/contexts/AppContext'
 import { useDesaInfo }  from '@/hooks/useDesaInfo'
 import { usePresence }  from '@/hooks/usePresence'
-import { getTheme, setTheme } from '@/lib/session'
+import { setTheme } from '@/lib/session'
 import { db }           from '@/lib/firebase'
 import { ref, onValue } from 'firebase/database'
+import { Z } from '@/constants/z-index'
+import { ROUTES } from '@/constants/routes'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -26,24 +28,46 @@ function initials(name: string) {
   return name.split(/\s+/).slice(0,2).map(w => w[0]?.toUpperCase() ?? '').join('')
 }
 
+// Fase audit 2026-08: sebelumnya isDark dibaca dari document.documentElement
+// lewat useEffect + setState — cara ini di-flag ESLint (react-hooks/
+// set-state-in-effect) karena termasuk pola "baca sistem eksternal lalu
+// setState segera" yang React 19.2 sarankan diganti useSyncExternalStore.
+// Ini bukan derivasi dari props/state React (yang seharusnya dihitung
+// langsung saat render) — ini benar-benar sistem eksternal (atribut DOM
+// yang bisa berubah dari luar React, mis. toggleTheme di komponen lain
+// atau script inline app/layout.tsx) — jadi useSyncExternalStore adalah
+// alat yang tepat: dibaca sinkron saat render, otomatis ikut re-render
+// saat atribut berubah, dan getServerSnapshot menyediakan nilai default
+// yang aman untuk SSR (tidak ada mismatch hydration).
+function subscribeThemeAttr(callback: () => void) {
+  const observer = new MutationObserver(callback)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => observer.disconnect()
+}
+function getThemeSnapshot() {
+  return document.documentElement.getAttribute('data-theme') !== 'light'
+}
+function getThemeServerSnapshot() {
+  return true // default dark — sama seperti useState(true) sebelumnya
+}
+
 export function Header({ onMenuClick }: HeaderProps) {
-  const { activeBook, activeYear, searchQuery, setSearchQuery } = useApp()
+  const {
+    activeBook, activeYear, searchQuery, setSearchQuery,
+    filteredCount, totalCount,
+  } = useApp()
   const pathname   = usePathname()
-  const isSettings = pathname === '/app/settings'
+  const isSettings = pathname === ROUTES.SETTINGS
   const { desaInfo }  = useDesaInfo()
   const { onlineUsers, myUid } = usePresence()
 
-  const [isDark,       setIsDark]       = useState(true)
+  const isDark = useSyncExternalStore(subscribeThemeAttr, getThemeSnapshot, getThemeServerSnapshot)
   const [isOnline,     setIsOnline]     = useState(true)
   // Search dikelola via AppContext — page.tsx yang filter data
   const clearQuery = () => setSearchQuery('')
   const [presenceOpen, setPresenceOpen] = useState(false)
   const [searchOpen,   setSearchOpen]   = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    setIsDark(document.documentElement.getAttribute('data-theme') !== 'light')
-  }, [])
 
   useEffect(() => {
     const connRef = ref(db, '.info/connected')
@@ -55,7 +79,10 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   const toggleTheme = useCallback(() => {
     const next = isDark ? 'light' : 'dark'
-    setTheme(next); document.documentElement.setAttribute('data-theme', next); setIsDark(!isDark)
+    // setIsDark manual tidak diperlukan lagi — useSyncExternalStore di
+    // atas otomatis sinkron lewat MutationObserver begitu atribut
+    // data-theme berubah di baris berikut.
+    setTheme(next); document.documentElement.setAttribute('data-theme', next)
   }, [isDark])
 
   useEffect(() => {
@@ -71,7 +98,7 @@ export function Header({ onMenuClick }: HeaderProps) {
     <header className="will-animate" style={{
       flexShrink: 0, background: 'var(--bg-card)',
       borderBottom: '1px solid var(--border)',
-      position: 'relative', zIndex: 30,
+      position: 'relative', zIndex: Z.HEADER,
     }}>
       {/* ── Baris utama header ── */}
       <div style={{
@@ -158,7 +185,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                     fontSize: 9, fontWeight: 700, color: '#fff',
                     border: '1.5px solid var(--bg-card)',
                     marginLeft: i === 0 ? 0 : -8,
-                    zIndex: 3 - i, position: 'relative', boxSizing: 'border-box',
+                    zIndex: Z.LOCAL_MID - i, position: 'relative', boxSizing: 'border-box',
                   }}>
                     {initials(u.name)}
                   </div>
@@ -169,7 +196,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                     background: 'var(--bg-elevated)', border: '1.5px solid var(--border)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 9, fontWeight: 700, color: 'var(--text-muted)',
-                    marginLeft: -8, zIndex: 0, boxSizing: 'border-box',
+                    marginLeft: -8, zIndex: Z.LOCAL_LOW, boxSizing: 'border-box',
                   }}>
                     +{onlineUsers.length - 3}
                   </div>
@@ -179,9 +206,9 @@ export function Header({ onMenuClick }: HeaderProps) {
               {/* Dropdown siapa online */}
               {presenceOpen && (
                 <>
-                  <div onClick={() => setPresenceOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                  <div onClick={() => setPresenceOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: Z.OVERLAY_BACKDROP }} />
                   <div style={{
-                    position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 50,
+                    position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: Z.OVERLAY_PANEL,
                     minWidth: 200, background: 'var(--bg-elevated)',
                     border: '1px solid var(--border)', borderRadius: 12,
                     boxShadow: '0 8px 32px rgba(0,0,0,0.4)', padding: '8px 0',
@@ -262,10 +289,9 @@ export function Header({ onMenuClick }: HeaderProps) {
         searchRef={searchRef}
         query={searchQuery}
         setQuery={setSearchQuery}
-        clearQuery={clearQuery}
         isFiltering={searchQuery.length > 0}
-        filteredCount={0}
-        totalCount={0}
+        filteredCount={filteredCount}
+        totalCount={totalCount}
         onCloseSearch={() => { setSearchOpen(false); clearQuery() }}
       />
     </header>
@@ -273,7 +299,7 @@ export function Header({ onMenuClick }: HeaderProps) {
 }
 
 // SubBar terpisah agar mudah dikelola
-function SubBar({ activeBook, activeYear, isSettings, searchOpen, searchRef, query, setQuery, clearQuery, isFiltering, filteredCount, totalCount, onCloseSearch }: {
+function SubBar({ activeBook, activeYear, isSettings, searchOpen, searchRef, query, setQuery, isFiltering, filteredCount, totalCount, onCloseSearch }: {
   activeBook: { kode: string; judul: string }
   activeYear: string
   isSettings: boolean
@@ -281,7 +307,6 @@ function SubBar({ activeBook, activeYear, isSettings, searchOpen, searchRef, que
   searchRef: React.RefObject<HTMLInputElement | null>
   query: string
   setQuery: (q: string) => void
-  clearQuery: () => void
   isFiltering: boolean
   filteredCount: number
   totalCount: number

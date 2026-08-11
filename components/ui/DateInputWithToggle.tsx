@@ -8,7 +8,7 @@
 // - Mode otomatis terdeteksi dari nilai awal
 // ─────────────────────────────────────────────
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { CalendarDays, Pencil } from 'lucide-react'
 
 // ── Helpers ───────────────────────────────────
@@ -55,10 +55,20 @@ export function DateInputWithToggle({
 }: DateInputWithToggleProps) {
   const [mode, setMode] = useState<'picker' | 'manual'>(() => detectMode(value))
 
-  // Reset ke picker saat nilai dikosongkan (modal baru dibuka)
-  useEffect(() => {
+  // Fase audit 2026-08: sebelumnya "reset ke picker saat value dikosongkan"
+  // dilakukan lewat useEffect + setState — di-flag ESLint set-state-in-effect
+  // karena ini derivasi dari prop `value` yang sudah tersedia saat render
+  // (pola "Adjusting state on prop change in an Effect" yang react.dev
+  // sarankan dihindari). Sekarang dipakai pola resmi "adjust state during
+  // rendering" (react.dev/learn/you-might-not-need-an-effect#adjusting-
+  // some-state-when-a-prop-changes): bandingkan value dengan value dari
+  // render sebelumnya LANGSUNG saat render, bukan lewat effect setelah
+  // commit — menghindari satu render pass tambahan yang stale.
+  const [prevValue, setPrevValue] = useState(value)
+  if (value !== prevValue) {
+    setPrevValue(value)
     if (!value) setMode('picker')
-  }, [value])
+  }
 
   const switchToManual = () => {
     // Konversi YYYY-MM-DD → DD/MM/YYYY supaya user bisa lihat & edit
@@ -71,7 +81,22 @@ export function DateInputWithToggle({
 
   const switchToPicker = () => {
     const pv = toPickerVal(value)
-    onChange(pv) // kosong jika tidak bisa konversi — user perlu pilih ulang
+    // Fase audit 2026-08: sebelumnya kalau format manual tidak bisa
+    // dikonversi (mis. dua tanggal "28/04/2026 dan 30/04/2026" —
+    // justru use case utama kenapa mode manual ada), beralih ke
+    // picker langsung MENGOSONGKAN nilai tanpa peringatan apa pun.
+    // Sekarang: kalau ada isi yang akan hilang, minta konfirmasi
+    // dulu. Kalau isinya memang sudah kosong atau bisa dikonversi
+    // sempurna, tidak ada apa pun yang hilang — langsung pindah
+    // tanpa mengganggu, seperti sebelumnya.
+    const wouldLoseData = value.trim() !== '' && pv === ''
+    if (wouldLoseData) {
+      const ok = window.confirm(
+        `Isian "${value}" tidak bisa ditampilkan di date picker (mungkin berisi lebih dari satu tanggal) dan akan DIKOSONGKAN kalau dilanjutkan.\n\nLanjutkan dan kosongkan isian ini?`
+      )
+      if (!ok) return
+    }
+    onChange(pv) // kosong jika tidak bisa konversi (sudah dikonfirmasi user di atas kalau ada isi)
     setMode('picker')
   }
 

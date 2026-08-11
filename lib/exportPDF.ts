@@ -26,8 +26,15 @@ function fmtDate(val: string | number | undefined): string {
 
 export async function exportPDF({ book, rows, year, desaInfo }: ExportPDFOptions): Promise<void> {
   // Dynamic import agar tidak masuk bundle saat SSR
-  const { jsPDF }     = await import('jspdf')
-  const autoTable      = (await import('jspdf-autotable')).default
+  const { jsPDF }  = await import('jspdf')
+  // Verifikasi 2026-08: jspdf-autotable v5 mengubah cara export dari
+  // default export (.default) menjadi named export — perubahan API
+  // resmi library, BUKAN perubahan yang kita buat. Cara autoTable()
+  // dipanggil di bawah (autoTable(doc, {...})) TIDAK berubah sama
+  // sekali, karena kode ini sudah memakai pola functional sejak awal
+  // (bukan doc.autoTable({...})), yang justru sudah sesuai rekomendasi
+  // API baru.
+  const { autoTable } = await import('jspdf-autotable')
 
   // ── Inisiasi dokumen landscape A4 ──────────
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })

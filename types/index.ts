@@ -32,8 +32,9 @@ export interface BookDef {
 }
 
 export interface BookRow {
-  _id?: string                             // array index sebagai string ('0','1','2',...)
-  no:   string | number                   // nomor urut (bisa string dari RTDB lama)
+  _id?:    string                          // array index sebagai string ('0','1','2',...) — bisa berubah kalau ada baris lain dihapus
+  rowUid?: string                          // id stabil, dibuat sekali saat baris dibuat, TIDAK berubah walau baris lain dihapus/reindex — dipakai history agar riwayat tetap terhubung ke baris yang benar. Baris lama (sebelum fitur ini) tidak punya rowUid.
+  no:      string | number                // nomor urut (bisa string dari RTDB lama)
   [key: string]: string | number | undefined
 }
 
@@ -56,7 +57,8 @@ export interface HistoryEntry {
   ts:       number
   user:     string
   bookId:   string
-  rowNo:    string | number
+  rowNo:    string | number         // nomor baris SAAT edit terjadi — hanya untuk tampilan/konteks, bukan kunci pencarian
+  rowUid?:  string                  // id stabil baris (lihat BookRow.rowUid) — dipakai untuk mencocokkan entry ke baris yang benar meski posisi/nomor berubah. Entry lama tanpa rowUid tetap tampil, hanya tidak ikut pencocokan presisi.
   field:    string
   oldVal:   string | number | null
   newVal:   string | number | null

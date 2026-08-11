@@ -2,6 +2,15 @@
 // ─────────────────────────────────────────────
 // BuRegDes Next — BottomNav (Session 6 update)
 // + Tab "Pengaturan" → /app/settings
+//
+// STATUS: TIDAK DIPAKAI — DISENGAJA, BUKAN LUPA.
+// Fase audit 2026-08: file ini sengaja TIDAK diimport/dirender di
+// mana pun (lihat app/app/layout.tsx — komentar "Hapus BottomNav,
+// semua navigasi via Sidebar hamburger"). Ini keputusan produk yang
+// eksplisit: navigasi utama cukup lewat Sidebar hamburger saja.
+// File dipertahankan (bukan dihapus) sebagai referensi/opsi kalau
+// pola navigasi ini ingin dipakai lagi di masa depan — jangan
+// disambungkan ulang tanpa diskusi eksplisit terlebih dulu.
 // ─────────────────────────────────────────────
 
 import Link from 'next/link'
@@ -9,13 +18,14 @@ import { usePathname } from 'next/navigation'
 import { BookOpen, Settings } from 'lucide-react'
 import { useApp } from '@/contexts/AppContext'
 import { useDesaInfo } from '@/hooks/useDesaInfo'
+import { ROUTES } from '@/constants/routes'
 
 export function BottomNav() {
   const pathname             = usePathname()
   const { activeBook }       = useApp()
   const { desaInfo }         = useDesaInfo()
 
-  const isSettings = pathname === '/app/settings'
+  const isSettings = pathname === ROUTES.SETTINGS
   const isBook     = !isSettings
 
   // Apakah info desa belum lengkap → tampilkan dot warning di Settings

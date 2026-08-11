@@ -8,15 +8,40 @@
 //   TIDAK ada: oldVal (memang tidak dicatat di RTDB asli)
 // ─────────────────────────────────────────────
 
-import { History, X, Clock } from 'lucide-react'
+import { History, X, Clock, AlertTriangle } from 'lucide-react'
 import type { HistoryEntry } from '@/hooks/useHistory'
+import type { BookRow } from '@/types'
+import { Z } from '@/constants/z-index'
 
 interface HistoryDrawerProps {
   open:     boolean
   entries:  HistoryEntry[]
-  status:   'idle' | 'loading' | 'ready'
+  status:   'loading' | 'ready'
   bookName: string
   onClose:  () => void
+  /**
+   * Baris data buku SAAT INI (opsional). Kalau diberikan, dipakai
+   * untuk mencocokkan rowUid tiap entry dengan rowUid baris yang
+   * sekarang menempati posisi `ri` — kalau tidak cocok (baris sudah
+   * bergeser karena ada penghapusan baris lain), entry ditandai
+   * "posisi bergeser" alih-alih diam-diam menampilkan nomor baris
+   * yang mungkin sudah salah.
+   */
+  rows?: BookRow[]
+}
+
+/**
+ * true kalau entry PASTI tidak lagi menunjuk baris yang sama:
+ * entry punya rowUid, baris di posisi `ri` sekarang juga punya
+ * rowUid, tapi keduanya beda. Kalau salah satu tidak punya rowUid
+ * (data lama), kita tidak bisa memastikan — jadi tidak ditandai
+ * (lebih baik diam daripada salah menandai).
+ */
+function isRowShifted(entry: HistoryEntry, rows?: BookRow[]): boolean {
+  if (!entry.rowUid || !rows) return false
+  const current = rows[entry.ri]
+  if (!current?.rowUid) return false
+  return current.rowUid !== entry.rowUid
 }
 
 function formatRelative(ts: number): string {
@@ -63,7 +88,7 @@ function initials(name: string) {
 }
 
 export function HistoryDrawer({
-  open, entries, status, bookName, onClose,
+  open, entries, status, bookName, onClose, rows,
 }: HistoryDrawerProps) {
   if (!open) return null
 
@@ -75,7 +100,7 @@ export function HistoryDrawer({
       <div
         onClick={onClose}
         style={{
-          position: 'fixed', inset: 0, zIndex: 60,
+          position: 'fixed', inset: 0, zIndex: Z.DRAWER_BACKDROP,
           background: 'rgba(0,0,0,0.55)',
           backdropFilter: 'blur(3px)',
         }}
@@ -84,7 +109,7 @@ export function HistoryDrawer({
       {/* Drawer */}
       <div style={{
         position: 'fixed',
-        bottom: 0, left: 0, right: 0, zIndex: 61,
+        bottom: 0, left: 0, right: 0, zIndex: Z.DRAWER_PANEL,
         background: 'var(--bg-card)',
         borderRadius: '18px 18px 0 0',
         maxHeight: '82dvh',
@@ -178,7 +203,9 @@ export function HistoryDrawer({
                 {day}
               </div>
 
-              {dayEntries.map((e, idx) => (
+              {dayEntries.map((e, idx) => {
+                const shifted = isRowShifted(e, rows)
+                return (
                 <div
                   key={`${e._pushKey}-${idx}`}
                   style={{
@@ -186,7 +213,7 @@ export function HistoryDrawer({
                     padding: '10px 12px',
                     borderRadius: 10,
                     background: 'var(--bg-elevated)',
-                    border: '1px solid var(--border)',
+                    border: shifted ? '1px solid var(--warning)' : '1px solid var(--border)',
                   }}
                 >
                   {/* Top: kolom + waktu */}
@@ -229,8 +256,12 @@ export function HistoryDrawer({
                     display: 'flex', alignItems: 'center',
                     justifyContent: 'space-between', gap: 8,
                   }}>
-                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                      Baris ke-{e.ri + 1}
+                    <span style={{
+                      fontSize: 10, color: shifted ? 'var(--warning)' : 'var(--text-muted)',
+                      display: 'flex', alignItems: 'center', gap: 4,
+                    }}>
+                      {shifted && <AlertTriangle size={11} />}
+                      Baris ke-{e.ri + 1}{shifted ? ' (posisi bergeser)' : ''}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                       <div style={{
@@ -246,8 +277,17 @@ export function HistoryDrawer({
                       </span>
                     </div>
                   </div>
+                  {shifted && (
+                    <p style={{
+                      margin: '6px 0 0', fontSize: 10, color: 'var(--text-muted)',
+                      lineHeight: 1.5, fontStyle: 'italic',
+                    }}>
+                      Baris ini sudah bergeser posisi karena ada baris lain yang dihapus setelah perubahan ini dicatat — nomor baris di atas mungkin tidak lagi akurat.
+                    </p>
+                  )}
                 </div>
-              ))}
+                )
+              })}
             </div>
           ))}
         </div>

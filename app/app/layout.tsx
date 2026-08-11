@@ -1,7 +1,9 @@
 'use client'
 // ─────────────────────────────────────────────
 // BuRegDes Next — App Layout (Session 13)
-// Hapus BottomNav — semua navigasi via Sidebar hamburger
+// Navigasi utama sengaja hanya lewat Sidebar hamburger —
+// components/layout/BottomNav.tsx sengaja tidak dipakai di sini
+// (lihat komentar "STATUS: TIDAK DIPAKAI" di file itu sendiri).
 // ─────────────────────────────────────────────
 
 import { useEffect, useState } from 'react'
@@ -11,6 +13,7 @@ import { AppProvider } from '@/contexts/AppContext'
 import { Sidebar }   from '@/components/layout/Sidebar'
 import { Header }    from '@/components/layout/Header'
 import { Toast }     from '@/components/ui/Toast'
+import { ROUTES } from '@/constants/routes'
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const { status } = useAuth()
@@ -19,11 +22,18 @@ function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (status === 'form' || status === 'session') {
-      router.replace('/login')
+      router.replace(ROUTES.LOGIN)
     }
   }, [status, router])
 
-  if (status === 'loading') {
+  // Fase audit 2026-08: sebelumnya status 'form'/'session' langsung
+  // render null (blank) selama sepersekian detik sebelum useEffect di
+  // atas sempat redirect (useEffect selalu jalan SETELAH render
+  // pertama, bukan sebelumnya). Bukan bug keamanan (children tidak
+  // pernah ikut ter-render), tapi tetap terlihat sebagai flash blank
+  // screen. Sekarang ditampilkan loading spinner yang sama seperti
+  // status 'loading', sampai redirect benar-benar terjadi.
+  if (status === 'loading' || status === 'form' || status === 'session') {
     return (
       <div style={{
         minHeight: '100dvh', background: 'var(--bg-app)',
@@ -41,7 +51,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (status !== 'authenticated') return null
+  if (status !== 'authenticated') return null // hanya sesaat sebelum unmount, semua status lain sudah ditangani di atas
 
   return (
     <div style={{

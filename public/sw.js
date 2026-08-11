@@ -1,11 +1,28 @@
 // BuRegDes Next — Service Worker
 // Strategy: Network First — selalu ambil dari network, tanpa cache delay
 // Update: skipWaiting + clientsClaim untuk instant update tanpa hard refresh
+//
+// Fase audit 2026-08: sebelumnya OFFLINE_FALLBACK mengarah ke '/' (yang
+// redirect ke /login) TANPA pernah memastikan '/' sendiri sudah ter-cache.
+// Kalau user baru install PWA lalu langsung offline sebelum sempat online
+// sekali (cold-start offline), caches.match('/') mengembalikan undefined
+// — meneruskan undefined ke respondWith() menyebabkan network error mentah
+// di browser, bukan halaman offline yang ramah.
+//
+// Sekarang offline.html di-cache SECARA EKSPLISIT saat install (baris di
+// bawah), jadi selalu tersedia sebagai fallback bahkan di cold-start,
+// dan fallback diarahkan ke offline.html (bukan '/') karena halaman ini
+// dirancang khusus untuk kondisi offline (auto-reload saat koneksi
+// kembali), alih-alih memaksakan render halaman aplikasi normal yang
+// mengasumsikan ada koneksi ke Firebase.
 
-const CACHE_NAME = 'buregdes-v19'
-const OFFLINE_FALLBACK = '/'
+const CACHE_NAME = 'buregdes-v20'
+const OFFLINE_FALLBACK = '/offline.html'
 
 self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(cache => cache.add(OFFLINE_FALLBACK))
+  )
   // Skip waiting — langsung aktif tanpa menunggu tab lama tutup
   self.skipWaiting()
 })
@@ -43,7 +60,9 @@ self.addEventListener('fetch', (event) => {
         return response
       })
       .catch(() =>
-        // Fallback ke cache jika offline
+        // Fallback ke cache jika offline. Urutan: request asli yang
+        // mungkin sudah ter-cache dari kunjungan sebelumnya → offline.html
+        // (SELALU ada sejak install, lihat di atas) → tidak pernah undefined.
         caches.match(event.request).then(cached => cached || caches.match(OFFLINE_FALLBACK))
       )
   )
