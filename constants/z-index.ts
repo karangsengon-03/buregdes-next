@@ -9,6 +9,9 @@
 //   LOCAL      — layering di dalam satu komponen kecil (avatar stack,
 //                sticky table header) — tidak bersaing dengan overlay apa pun
 //   STICKY     — elemen sticky dalam alur normal (header tabel)
+//   TABLE_*    — lapisan DI DALAM kotak geser tabel buku (Fase 4): sel beku <
+//                header < sudut header. Kotak geser memakai `isolation:isolate`
+//                sehingga angka ini tidak pernah bersaing dengan overlay apa pun
 //   HEADER     — header aplikasi itu sendiri
 //   OVERLAY_BACKDROP — lapisan gelap di belakang sheet/drawer/dropdown
 //   OVERLAY_PANEL    — sheet/drawer/dropdown itu sendiri (selalu 10 di atas backdrop pasangannya)
@@ -23,6 +26,9 @@ export const Z = {
   LOCAL_LOW:        0,
   LOCAL_MID:        3,
   STICKY:           3,
+  TABLE_FROZEN:     4,
+  TABLE_HEAD:       5,
+  TABLE_CORNER:     8,
   HEADER:           30,
   OVERLAY_BACKDROP: 40,
   OVERLAY_PANEL:    50,

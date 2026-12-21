@@ -1,8 +1,8 @@
-// BuRegDes Next — Service Worker
+// Registra Desa — Service Worker
 // Strategi: Network First (selalu coba jaringan dulu), cache hanya sebagai
 // cadangan offline. skipWaiting + clients.claim → update langsung aktif.
 //
-// v21 (audit 2026-12):
+// v22 (penggabungan Registra Desa + perbaikan audit 2026-12; cache lama 'registra-v21'/'registra-v22' dihapus saat activate):
 //  • offline.html HANYA dipakai untuk navigasi halaman (request.mode==='navigate').
 //    Sebelumnya semua request gagal (JS/CSS/gambar/font) dijawab offline.html
 //    → browser menerima HTML di tempat file JS/CSS dan aplikasi rusak.
@@ -10,7 +10,7 @@
 //    dibungkus try/catch (quota penuh tidak lagi menjadi rejection tak tertangani).
 //  • Jumlah entri cache dibatasi (MAX_ENTRIES) agar tidak membengkak.
 
-const CACHE_NAME = 'buregdes-v21'
+const CACHE_NAME = 'registra-v22'
 const OFFLINE_FALLBACK = '/offline.html'
 const MAX_ENTRIES = 80
 

@@ -10,6 +10,9 @@
 export const ROUTES = {
   HOME:     '/',
   LOGIN:    '/login',
+  /** Halaman buku (tabel/kartu). Tetap bisa dibuka langsung. */
   APP:      '/app',
+  /** Beranda (Fase 6): tujuan setelah login (J3). */
+  BERANDA:  '/app/beranda',
   SETTINGS: '/app/settings',
 } as const

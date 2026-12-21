@@ -146,7 +146,7 @@ export async function exportPDF({ book, rows, year, desaInfo }: ExportPDFOptions
   const desaNama = desaInfo.desa
     ? desaInfo.desa.replace(/\s+/g, '_').toLowerCase()
     : 'desa'
-  const fileName = `BuRegDes_${desaNama}_${book.kode.replace(/\./g, '')}_TA${year}.pdf`
+  const fileName = `Registra_${desaNama}_${book.kode.replace(/\./g, '')}_TA${year}.pdf`
 
   doc.save(fileName)
 }

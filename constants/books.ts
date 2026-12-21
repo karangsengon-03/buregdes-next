@@ -11,7 +11,7 @@ export const BOOKS: BookDef[] = [
     judul: 'Buku Peraturan Desa',
     shortName: 'Perdes',
     cols: [
-      { k: 'no',            l: 'No',                                          w: 76,  ro: true },
+      { k: 'no',            l: 'No',                                          w: 84,  ro: true },
       { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130, wrap: true },
       { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa',       w: 180, wrap: true },
       { k: 'tentang',       l: 'Tentang',                                     w: 260, wrap: true },
@@ -24,7 +24,7 @@ export const BOOKS: BookDef[] = [
     judul: 'Buku Peraturan Kepala Desa',
     shortName: 'Perkades',
     cols: [
-      { k: 'no',            l: 'No',                                          w: 76,  ro: true },
+      { k: 'no',            l: 'No',                                          w: 84,  ro: true },
       { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130, wrap: true },
       { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa',       w: 180, wrap: true },
       { k: 'tentang',       l: 'Tentang',                                     w: 260, wrap: true },
@@ -35,9 +35,9 @@ export const BOOKS: BookDef[] = [
   {
     id: 'A3', kode: 'A.3',
     judul: 'Buku Peraturan Bersama Kepala Desa',
-    shortName: 'Perberkades',
+    shortName: 'Permakades',
     cols: [
-      { k: 'no',            l: 'No',                                          w: 76,  ro: true },
+      { k: 'no',            l: 'No',                                          w: 84,  ro: true },
       { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130, wrap: true },
       { k: 'noDiundangkan', l: 'Nomor Diundangkan dalam Lembaran Desa',       w: 180, wrap: true },
       { k: 'tentang',       l: 'Tentang',                                     w: 260, wrap: true },
@@ -50,7 +50,7 @@ export const BOOKS: BookDef[] = [
     judul: 'Buku Keputusan Kepala Desa',
     shortName: 'SK Kades',
     cols: [
-      { k: 'no',            l: 'No',              w: 76,  ro: true },
+      { k: 'no',            l: 'No',              w: 84,  ro: true },
       { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',w: 160, wrap: true },
       { k: 'tentang',       l: 'Tentang',          w: 260, wrap: true },
       { k: 'tglDitetapkan', l: 'Tanggal Ditetapkan', type: 'date', w: 130 },
@@ -61,7 +61,7 @@ export const BOOKS: BookDef[] = [
     judul: 'Buku Agenda Surat Masuk',
     shortName: 'Surat Masuk',
     cols: [
-      { k: 'no',     l: 'No',      w: 76,  ro: true },
+      { k: 'no',     l: 'No',      w: 84,  ro: true },
       { k: 'nomor',  l: 'Nomor',   type: 'mono',  w: 110, wrap: true },
       { k: 'tanggal',l: 'Tanggal', type: 'date',  w: 130 },
       { k: 'dari',   l: 'Dari',                   w: 140 },
@@ -74,7 +74,7 @@ export const BOOKS: BookDef[] = [
     judul: 'Buku Agenda Surat Keluar',
     shortName: 'Surat Keluar',
     cols: [
-      { k: 'no',     l: 'No',      w: 76,  ro: true },
+      { k: 'no',     l: 'No',      w: 84,  ro: true },
       { k: 'nomor',  l: 'Nomor',   type: 'mono',  w: 110, wrap: true },
       { k: 'tanggal',l: 'Tanggal', type: 'date',  w: 130 },
       { k: 'kepada', l: 'Kepada',                 w: 140 },

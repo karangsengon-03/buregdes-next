@@ -3,21 +3,61 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Offline — BuRegDes Next</title>
+<meta name="theme-color" content="#080A16" />
+<title>Offline — Registra Desa</title>
+<!-- Redesain Fase 2 (rebrand Registra Desa): hanya TAMPILAN yang berubah.
+     Logika auto-reload di bagian <script> bawah sama persis dengan versi lama.
+     Halaman ini di-cache sendirian oleh service worker (sw.js) saat install,
+     jadi SEMUA aset harus inline: logo berupa SVG di bawah (tanpa <img src>),
+     font memakai font sistem. Tema mengikuti `brTheme` (dark/light/auto);
+     tanpa nilai tersimpan = Gelap (keputusan K6), sama dengan aplikasinya. -->
+<script>
+  (function () {
+    try {
+      var t = window.localStorage.getItem('brTheme');
+      if (t === 'auto') {
+        t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+    } catch (e) { /* tetap Gelap (bawaan CSS) */ }
+  })();
+</script>
 <style>
+  /* Nilai token = app/globals.css (Gelap = bawaan). */
   :root {
-    --bg-app: #0D1B2A;
-    --bg-card: #1B2B3E;
-    --text-primary: #E8EEF5;
-    --text-muted: #7A8CA0;
-    --accent: #3B82F6;
+    color-scheme: dark;
+    --bg-app: #080A16;
+    --bg-card: #10132A;
+    --bg-badge: #141833;
+    --text-primary: #EDEFFF;
+    --text-secondary: #B2B7DD;
+    --border: #242949;
+    --accent: #8B8DFF;
+    --gold: #F2C264;
+    --online: #22C55E;
+    --brand-gradient: linear-gradient(135deg, #3730B8 0%, #5035D6 50%, #7E3BD0 100%);
+    --shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.85);
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-app: #F3F4FA;
+    --bg-card: #FFFFFF;
+    --bg-badge: #F6F7FC;
+    --text-primary: #11142B;
+    --text-secondary: #454B70;
+    --border: #E4E7F3;
+    --accent: #4F46E5;
+    --gold: #9A6700;
+    --online: #15803D;
+    --brand-gradient: linear-gradient(135deg, #3B32D6 0%, #5B3FEA 48%, #9B4DF2 100%);
+    --shadow: 0 24px 64px -16px rgba(20, 22, 60, 0.35);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     height: 100%;
     background: var(--bg-app);
     color: var(--text-primary);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
   body {
     display: flex;
@@ -27,52 +67,85 @@
     text-align: center;
   }
   .card {
-    max-width: 360px;
+    width: 100%;
+    max-width: 380px;
     background: var(--bg-card);
-    border-radius: 16px;
-    padding: 32px 24px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+    padding: 32px 24px 24px;
   }
-  .icon {
-    width: 56px; height: 56px;
-    margin: 0 auto 16px;
+  .mark {
+    position: relative;
+    width: 72px; height: 72px;
+    margin: 0 auto 20px;
+  }
+  .mark svg { display: block; width: 72px; height: 72px; }
+  /* Lencana "tanpa sinyal" menggantung di luar sudut logo (tidak menutupi bentuk logo) */
+  .badge {
+    position: absolute;
+    right: -18px; bottom: -12px;
+    width: 32px; height: 32px;
     display: flex; align-items: center; justify-content: center;
     border-radius: 50%;
-    background: rgba(59, 130, 246, 0.12);
+    background: var(--bg-badge);
+    border: 2px solid var(--bg-card);
+    color: var(--gold);
   }
-  h1 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
-  p { font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px; }
-  .status { font-size: 11px; color: var(--text-muted); margin-bottom: 16px; }
-  .status.online { color: #34D399; }
+  h1 { font-size: 18px; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.01em; }
+  p { font-size: 14px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 20px; }
+  .status { font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
+  .status.online { color: var(--online); font-weight: 600; }
   button {
     width: 100%;
+    min-height: 52px;
     padding: 12px 16px;
-    border-radius: 10px;
+    border-radius: 14px;
     border: none;
-    background: var(--accent);
+    background: var(--brand-gradient);
     color: #fff;
-    font-size: 14px;
+    font-family: inherit;
+    font-size: 15px;
     font-weight: 700;
     cursor: pointer;
   }
   button:active { opacity: 0.85; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 </style>
 </head>
 <body>
   <div class="card">
-    <div class="icon">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="1" y1="1" x2="23" y2="23"></line>
-        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
-        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
-        <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
-        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
-        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
-        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+    <div class="mark">
+      <!-- Logo Registra Desa (sama dengan public/icons/logo.svg, tanpa blok <metadata>) -->
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 76" role="img" aria-label="Registra Desa">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3B32D6"/>
+            <stop offset=".48" stop-color="#5B3FEA"/>
+            <stop offset="1" stop-color="#9B4DF2"/>
+          </linearGradient>
+        </defs>
+        <rect width="76" height="76" rx="18" fill="url(#g)"/>
+        <rect x="11" y="5" width="5" height="66" fill="#E0A32A"/>
+        <path d="M28 30.5V60M28 34.5H40a7.5 7.5 0 0 1 0 15H28" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+        <path d="M39 50.5L49 60.5" fill="none" stroke="#E0A32A" stroke-width="8" stroke-linecap="round"/>
+        <path d="M22 25L38 13L54 25" fill="none" stroke="#E0A32A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
+      <span class="badge" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="1" y1="1" x2="23" y2="23"></line>
+          <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+          <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+          <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+          <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+      </span>
     </div>
     <h1>Tidak Ada Koneksi Internet</h1>
     <p>
-      BuRegDes Next butuh koneksi internet untuk memuat data terbaru.
+      Registra Desa butuh koneksi internet untuk memuat data terbaru.
       Halaman ini akan otomatis dimuat ulang begitu koneksi kembali.
     </p>
     <p class="status" id="status">Memeriksa koneksi&hellip;</p>

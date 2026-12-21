@@ -1,16 +1,10 @@
 // ─────────────────────────────────────────────
-// BuRegDes Next — app/app/_components/format.ts
-// Util & konstanta bersama untuk komponen tabel/kartu data.
-// Diekstrak dari app/app/page.tsx (refactoring 2026-08) — perilaku
-// TIDAK berubah, murni dipindah supaya bisa dipakai bareng oleh
-// DataTable, EntryCard, EditableCell tanpa duplikasi.
+// Registra Desa — app/app/_components/format.ts
+// Util bersama komponen tabel/kartu/panel detail. Warna teks data kini
+// dari CSS (`--data-text`, `--data-mono`), bukan konstanta di sini.
 // ─────────────────────────────────────────────
 
-// Warna teks data utama (amber seperti versi lama)
-export const DATA_COLOR = 'var(--data-text)'
-export const DATA_MONO  = 'var(--data-mono)'
-
-// ── Format tanggal → DD/MM/YYYY (untuk display saja) ──
+// ── Format tanggal → DD/MM/YYYY (untuk display saja; K10) ──
 export function formatDateDisplay(val: string | number | undefined): string {
   if (val === undefined || val === null || val === '') return '—'
   const s = String(val).trim()
@@ -26,4 +20,13 @@ export function formatDateDisplay(val: string | number | undefined): string {
   }
   // Sudah DD/MM/YYYY atau format lain → tampilkan apa adanya
   return s
+}
+
+/** Teks tampil satu sel (tanggal → DD/MM/YYYY) + penanda kosong ('—'). */
+export function cellDisplay(
+  type: string | undefined, value: string | number | undefined,
+): { text: string; empty: boolean } {
+  const has = value !== undefined && value !== null && value !== ''
+  if (!has) return { text: '—', empty: true }
+  return { text: type === 'date' ? formatDateDisplay(value) : String(value), empty: false }
 }

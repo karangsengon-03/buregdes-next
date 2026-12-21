@@ -1,4 +1,6 @@
-# BuRegDes Next
+# Registra Desa
+
+*(sebelumnya bernama BuRegDes Next)*
 
 Buku Register Administrasi Desa — Progressive Web App untuk perangkat
 desa mencatat dan mengelola 6 buku administrasi resmi (Buku A):
@@ -124,7 +126,66 @@ Skema mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 - **MINOR** — fitur baru yang aditif, tidak breaking.
 - **PATCH** — perbaikan bug tanpa fitur baru.
 
-## Riwayat perubahan
+### v2.1.0 — 2026-12 — Registra Desa + perbaikan audit (penggabungan)
+
+Desain, nama, logo, favicon, dan ikon **Registra Desa** diterapkan di atas basis kode
+yang sudah diperbaiki (audit 2026-12). Data, path RTDB, aturan Firebase, dan skema
+login/PIN **tidak berubah**.
+
+- **Kunci baris berbasis `rowUid`** (bukan posisi): menghapus/menambah baris tidak lagi
+  menggeser kunci. Pergeseran kunci v2.0.1 (`lockShift`) digantikan penyelesaian di akar.
+- **Riwayat audit baru**: tambah, ubah, hapus, dan pulihkan tercatat; baris yang dihapus
+  bisa dipulihkan dari Riwayat ("Pulihkan sebagai baris baru"); Beranda ikut menampilkannya.
+- **Sub-nomor** (200a, 200b, …) lewat tombol "Sub-nomor" di bawah tabel/kartu.
+- **Kunci Semua Baris** di Pengaturan → Keamanan (sekali klik untuk satu tahun).
+- **Kolom No** cukup lebar untuk "200" / "200a" di HP.
+- **Restore**: wajib tahun yang sama, backup pengaman otomatis, satu penulisan atomik,
+  kunci baris ikut dipulihkan (kunci posisi lama diterjemahkan ke `rowUid`).
+- Pustaka `xlsx` diganti `write-excel-file`; font di-host sendiri; CSP & header keamanan;
+  service worker `registra-v22`.
+
+### v2.0.1 — 2026-11-08 — Penyelarasan & perbaikan lanjutan
+
+Rilis PATCH di atas 2.0.0: menuntaskan sisa Fase 7. **Tanpa perubahan data**
+(path RTDB, format backup, kunci localStorage, dependensi tetap).
+
+- **Kunci baris ikut bergeser saat baris dihapus** (bug warisan v1.x) —
+  kunci `A1__4` tidak lagi "menempel" ke baris tetangga setelah sebuah baris
+  di atasnya dihapus. Kunci baris yang dihapus ikut hilang; kunci buku lain
+  tidak tersentuh. Bila penyesuaian gagal, baris tetap terhapus dan muncul
+  peringatan "periksa kunci baris".
+- **"+ Tambah baris" nonaktif saat buku A.1–A.4 terkunci** (dengan petunjuk
+  "Buka kunci untuk menambah baris"), konsisten dengan sel, panel, dan aksi
+  baris yang sudah terkunci. A.5/A.6 tidak terpengaruh.
+- **Tampilan:** ubin buku di Beranda mengisi lebar (4 kolom di layar lebar, 3
+  di tablet, 2 di HP); ikon Excel/PDF/Backup di Export seragam indigo (hanya
+  Restore amber); pratinjau kertas Cetak kini memuat teks nyata (judul buku,
+  header kolom, 3 baris pertama; judul panjang dibungkus maks. 2 baris);
+  lapisan gelap modal, catatan di Pengaturan, dan jumlah avatar presence di
+  HP (3) disamakan dengan prototype.
+- **Upgrade Next.js 16.3.0 → 16.4.5** (`eslint-config-next` ikut). Menutup
+  semua advisory keamanan `next` (13, di antaranya 5 critical — mis. RCE pada
+  Image Optimization) dan `sharp` (2 high) yang dilaporkan `npm audit`.
+  Tanpa perubahan kode aplikasi; React tidak
+  diubah. Hanya `package.json` dan `package-lock.json` yang berubah untuk ini.
+
+Detail, hasil verifikasi, daftar uji pemilik, dan checklist deploy ada di
+`CHANGELOG.md`.
+
+### v2.0.0 — 2026-11-05 — Registra Desa: redesain UI/UX + rebrand
+
+Aplikasi berganti nama menjadi **Registra Desa** dengan antarmuka baru:
+tema Gelap/Terang/Otomatis, Sidebar kartu desa + kisi buku, halaman
+Beranda (ringkasan, grafik bulanan semua buku, aktivitas terbaru),
+halaman buku dengan tabel beku/kartu/cari + filter/panel detail, modal
+Kunci (keypad PIN)/Export/Cetak/Riwayat, Pengaturan 4 tab, dan ukuran teks
+Normal/Besar. **Tidak ada perubahan data:** path RTDB, format backup, dan
+kunci localStorage tetap — backup lama (`source: "BuRegDes Next"`) tetap
+bisa dipulihkan, dan Restore kini ikut memulihkan kunci baris. Angka MAJOR (2.0.0) mengikuti pergantian merek dan
+redesain total antarmuka, bukan migrasi data. Detail per fase, daftar
+uji pemilik, dan checklist deploy ada di `CHANGELOG.md`.
+
+### v1.2.1 — 2026-08-11 — Verifikasi 8-tahap menyeluruh + perbaikan temuan
 
 Lihat [`CHANGELOG.md`](CHANGELOG.md). Sumber kebenaran versi = `package.json` →
 `"version"` (disuntik ke UI lewat `next.config.ts` → `NEXT_PUBLIC_APP_VERSION`; jangan

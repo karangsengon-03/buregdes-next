@@ -1,12 +1,15 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — ConfirmDialog
-// Modal konfirmasi aksi destruktif (hapus baris)
+// Registra Desa — ConfirmDialog (Fase 5: tampilan sheet/dialog)
+// Konfirmasi aksi destruktif (hapus baris). Props TIDAK berubah.
+// HP: sheet bawah; ≥700px: dialog di tengah. Tombol aksi bernada bahaya
+// (--danger); fokus awal di "Batal" supaya Enter tidak langsung menghapus.
+// Escape / klik latar / X = batal (seperti sebelumnya).
 // ─────────────────────────────────────────────
 
-import { useDialogA11y } from '@/hooks/useDialogA11y'
+import { useId } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
-import { Z } from '@/constants/z-index'
+import { ModalShell } from './ModalShell'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -17,6 +20,8 @@ interface ConfirmDialogProps {
   onConfirm: () => void
   onCancel: () => void
   loading?: boolean
+  /** 'danger' (bawaan, merah) untuk aksi merusak; 'primary' untuk aksi biasa (kunci massal, pulihkan baris). */
+  tone?: 'danger' | 'primary'
 }
 
 export function ConfirmDialog({
@@ -28,146 +33,32 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   loading = false,
+  tone = 'danger',
 }: ConfirmDialogProps) {
-  // Escape, focus trap, dan pengembalian fokus
-  const dialogRef = useDialogA11y(open, onCancel)
+  const titleId = useId()
+  const descId  = useId()
 
   if (!open) return null
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: Z.DIALOG, // disamakan dengan LockModal (sebelumnya 200, LockModal 1000 — inkonsistensi kecil, keduanya sama-sama dialog blocking paling atas)
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-        background: 'rgba(0,0,0,0.6)',
-        backdropFilter: 'blur(3px)',
-        WebkitBackdropFilter: 'blur(3px)',
-      }}
-      onClick={onCancel}
-    >
-      <div
-        ref={dialogRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        style={{
-          width: '100%',
-          maxWidth: 360,
-          borderRadius: 'var(--radius-xl)',
-          background: 'var(--bg-elevated)',
-          border: '1px solid var(--border)',
-          overflow: 'hidden',
-          boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '14px 16px',
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
-          <div
-            style={{
-              width: 36, height: 36, borderRadius: 10,
-              background: 'var(--danger-subtle)',
-              border: '1px solid var(--danger-border)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}
-          >
-            <AlertTriangle size={18} style={{ color: 'var(--danger)' }} />
-          </div>
-          <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', flex: 1 }}>
-            {title}
-          </span>
-          <button
-            onClick={onCancel}
-            style={{
-              width: 32, height: 32,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              borderRadius: 8, border: 'none',
-              background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer',
-              transition: 'background var(--transition-fast)',
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: '16px 16px 20px' }}>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>
-            {message}
-          </p>
-        </div>
-
-        {/* Actions */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            padding: '0 16px 16px',
-          }}
-        >
-          <button
-            onClick={onCancel}
-            disabled={loading}
-            style={{
-              flex: 1, padding: '11px',
-              borderRadius: 'var(--radius-md)', fontSize: 14, fontWeight: 600,
-              border: '1px solid var(--border)',
-              background: 'transparent', color: 'var(--text-secondary)',
-              cursor: 'pointer', transition: 'background var(--transition-fast)',
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={loading}
-            style={{
-              flex: 1, padding: '11px',
-              borderRadius: 'var(--radius-md)', fontSize: 14, fontWeight: 600,
-              border: 'none',
-              background: loading ? 'var(--text-muted)' : 'var(--danger)',
-              color: '#fff',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              transition: 'background var(--transition-fast)',
-            }}
-          >
-            {loading && (
-              <span
-                style={{
-                  width: 12,
-                  height: 12,
-                  border: '2px solid rgba(255,255,255,0.4)',
-                  borderTopColor: '#fff',
-                  borderRadius: '50%',
-                  display: 'inline-block',
-                  animation: 'spin 0.7s linear infinite',
-                }}
-              />
-            )}
-            {confirmLabel}
-          </button>
-        </div>
+    <ModalShell onClose={onCancel} titleId={titleId} describedBy={descId} layer="dialog" role="alertdialog" size="sm">
+      <div className="rg-mh">
+        <span className={`rg-mic${tone === 'danger' ? ' dg' : ' wn'}`}><AlertTriangle size={22} aria-hidden="true" /></span>
+        <div className="tx"><h2 id={titleId}>{title}</h2></div>
+        <button type="button" className="rg-ib" onClick={onCancel} aria-label="Tutup">
+          <X size={20} aria-hidden="true" />
+        </button>
       </div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
+
+      <p id={descId} className="sub" style={{ margin: '14px 0' }}>{message}</p>
+
+      <button type="button" className={`rg-cta${tone === 'danger' ? ' dg' : ''}`} onClick={onConfirm} disabled={loading}>
+        {loading && <span className="rg-spin" aria-hidden="true" />}
+        {confirmLabel}
+      </button>
+      <button type="button" className="rg-ghost" data-autofocus onClick={onCancel} disabled={loading}>
+        {cancelLabel}
+      </button>
+    </ModalShell>
   )
 }

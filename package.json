@@ -1,6 +1,6 @@
 {
   "name": "buregdes-next",
-  "version": "1.4.0",
+  "version": "2.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/plus-jakarta-sans": "^5.2.8",
     "firebase": "^12.19.0",

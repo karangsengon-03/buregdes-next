@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────
-// BuRegDes Next — lib/exportExcel.ts
+// Registra Desa — lib/exportExcel.ts
 // Export tabel buku register ke file .xlsx
 //
 // v1.3.0: pustaka `xlsx` (SheetJS 0.18.5, advisory high tanpa perbaikan di
@@ -106,7 +106,7 @@ export async function exportExcel(opts: ExportOptions): Promise<void> {
   const { default: writeXlsxFile } = await import('write-excel-file/browser')
   const { book, desaInfo, year } = opts
   const sheet = buildSheet(opts)
-  const fileName = `BuRegDes_${desaFileName(desaInfo)}_${book.kode.replace(/\./g, '')}_TA${year}.xlsx`
+  const fileName = `Registra_${desaFileName(desaInfo)}_${book.kode.replace(/\./g, '')}_TA${year}.xlsx`
   await writeXlsxFile([sheet] as never, { worker: false } as never).toFile(fileName)
 }
 
@@ -126,6 +126,6 @@ export async function exportAllBooks({ allRows, books, desaInfo, year }: ExportA
   const sheets = books.map(book =>
     buildSheet({ book, rows: allRows[book.id] ?? [], desaInfo, year }),
   )
-  const fileName = `BuRegDes_${desaFileName(desaInfo)}_SemuaBuku_TA${year}.xlsx`
+  const fileName = `Registra_${desaFileName(desaInfo)}_SemuaBuku_TA${year}.xlsx`
   await writeXlsxFile(sheets as never, { worker: false } as never).toFile(fileName)
 }

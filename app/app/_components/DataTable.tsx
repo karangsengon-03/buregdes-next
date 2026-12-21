@@ -1,199 +1,162 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — app/app/_components/DataTable.tsx
-// Tampilan Tabel: thead sticky (label + nomor kolom), tbody data
-// (EditableCell per sel + aksi riwayat/kunci/hapus per baris), baris
-// "Tambah baris" di bawah. Diekstrak dari app/app/page.tsx
-// (refactoring 2026-08) — perilaku TIDAK berubah, termasuk desain
-// tableLayout:'fixed' + colgroup (lebar kolom terkunci) yang sudah
-// ada sejak sebelum refactoring ini.
+// Registra Desa — app/app/_components/DataTable.tsx (Fase 4)
+// Tampilan Tabel: header kolom BEKU (label + nomor kolom), kolom No BEKU
+// (kiri), kolom aksi BEKU di kanan (≥700px), semua latar sel OPAK, baris
+// terkunci `--locked-row` + garis emas di tepi kiri, bayangan di tepi
+// kolom beku saat digeser. Aksi baris 36×36: detail, riwayat (hanya
+// ≥700px; di HP tersedia di panel detail), kunci, hapus.
+//
+// K1: status/toggle kunci memakai INDEKS ASLI baris (`indexOf`), bukan
+// posisi di daftar yang sedang difilter. Bar "+ Tambah baris" TIDAK ada
+// di sini lagi — satu bar di luar area geser dipasang oleh page.tsx.
+// Lebar kolom dikunci (`table-layout:fixed` + colgroup) seperti sebelumnya.
 // ─────────────────────────────────────────────
 
-import { History, LockKeyhole, Trash2, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { History, LockKeyhole, Trash2, Maximize2 } from 'lucide-react'
 import type { BookRow, HighlightPart, BookColumn } from '@/types'
 import { Z } from '@/constants/z-index'
 import { EditableCell } from './EditableCell'
+import { SkeletonRow } from './SkeletonRow'
 
 interface DataTableProps {
   cols:          BookColumn[]
+  /** Baris yang ditampilkan (boleh hasil pencarian/filter). */
   rows:          BookRow[]
+  loading?:      boolean
+  /** Pencarian aktif → teks yang cocok ditandai. */
   isFiltering:   boolean
   isBookLocked:  boolean
-  canAdd:        boolean
-  /** Menerima OBJEK baris — jangan oper indeks: `rows` bisa hasil filter pencarian. */
-  isRowLocked:   (row: BookRow) => boolean
+  /** Indeks ASLI baris di daftar penuh (K1). */
+  indexOf:       (row: BookRow) => number
+  /** Kunci per-baris pada indeks ASLI. */
+  isRowLocked:   (origIdx: number) => boolean
+  /** `_id` baris yang baru ditambahkan — disorot sekali. */
+  flashId?:      string | null
+  onFlashEnd?:   () => void
   highlightText: (text: string) => HighlightPart[]
   onSaveCell:    (rowId: string, field: string, value: string | number) => Promise<void>
+  onOpenDetail:     (row: BookRow) => void
   onOpenRowHistory: (row: BookRow) => void
-  onToggleRowLock:  (row: BookRow) => void
+  onToggleRowLock:  (origIdx: number) => void
   onRequestDelete:  (row: BookRow) => void
-  onAddEmptyRow:    () => void
+}
+
+const ACTIONS_W = 168
+const Z_VARS = {
+  ['--z-frozen' as string]: Z.TABLE_FROZEN,
+  ['--z-head' as string]:   Z.TABLE_HEAD,
+  ['--z-corner' as string]: Z.TABLE_CORNER,
 }
 
 export function DataTable({
-  cols, rows, isFiltering, isBookLocked, canAdd, isRowLocked,
-  highlightText, onSaveCell, onOpenRowHistory, onToggleRowLock,
-  onRequestDelete, onAddEmptyRow,
+  cols, rows, loading = false, isFiltering, isBookLocked, indexOf, isRowLocked,
+  flashId, onFlashEnd, highlightText, onSaveCell,
+  onOpenDetail, onOpenRowHistory, onToggleRowLock, onRequestDelete,
 }: DataTableProps) {
-  const ACTIONS_W = 110
   const totalW = cols.reduce((s, c) => s + (c.w ?? 0), 0) + ACTIONS_W
+  // bayangan di tepi kolom beku hanya saat tabel sudah digeser ke samping
+  const [scrolledX, setScrolledX] = useState(false)
 
   return (
-    <div style={{ flex: 1, overflow: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: totalW, tableLayout: 'fixed' }}>
+    <div
+      className={`rg-tw${scrolledX ? ' sx' : ''}`}
+      style={Z_VARS}
+      onScroll={e => {
+        const v = e.currentTarget.scrollLeft > 2
+        setScrolledX(prev => (prev === v ? prev : v))
+      }}
+    >
+      <table className="rg-tbl" style={{ minWidth: totalW }} aria-busy={loading || undefined}>
         {/* colgroup — kunci agar lebar kolom tidak bergerak saat input muncul */}
         <colgroup>
           {cols.map(col => (
             <col key={col.k} style={{ width: col.w ? `${col.w}px` : undefined }} />
           ))}
-          <col style={{ width: '110px' }} />
+          <col className="ca" />
         </colgroup>
         <thead>
-          {/* Satu baris header: label atas, nomor bawah — sticky sebagai satu unit */}
+          {/* Label di atas, nomor kolom di bawah — beku sebagai satu unit */}
           <tr>
             {cols.map((col, ci) => (
-              <th key={col.k} style={{
-                position: 'sticky', top: 0, zIndex: Z.STICKY,
-                background: 'var(--bg-table-head)',
-                padding: '6px 8px 4px',
-                textAlign: 'center',
-                borderRight: '1px solid rgba(255,255,255,0.08)',
-                borderBottom: '2px solid var(--border)',
-              }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1, textAlign: 'center' }}>
-                  {col.l}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent)', fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)', lineHeight: 1, marginTop: 3, textAlign: 'center' }}>
-                  {ci + 1}
-                </div>
+              <th key={col.k} className={ci === 0 ? 's1' : undefined} scope="col">
+                <span className="rg-thl">{col.l}</span>
+                <span className="rg-thn" aria-hidden="true">{ci + 1}</span>
               </th>
             ))}
-            <th style={{
-              position: 'sticky', top: 0, zIndex: Z.STICKY,
-              background: 'var(--bg-table-head)',
-              width: 110, padding: '6px 8px 4px',
-              borderBottom: '2px solid var(--border)',
-            }} />
+            <th className="sr" scope="col"><span className="rg-vh">Aksi</span></th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
-            const rowLocked = isRowLocked(row)
-            const isMatch   = isFiltering
+          {loading
+            ? Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} cols={cols} />)
+            : rows.map((row, i) => {
+              const origIdx   = indexOf(row)
+              const rowLocked = origIdx >= 0 && isRowLocked(origIdx)
+              const locked    = isBookLocked || rowLocked
+              const no        = row.no ?? ''
+              const flashing  = flashId != null && flashId === row._id
 
-            return (
-              <tr
-                key={row._id}
-                style={{
-                  borderBottom: '1px solid var(--border)',
-                  background: rowLocked ? 'rgba(245,158,11,0.04)' : 'transparent',
-                  transition: 'background var(--transition-fast)',
-                  opacity: isBookLocked && !rowLocked ? 0.75 : 1,
-                }}
-                onMouseEnter={e => { if (!rowLocked) (e.currentTarget as HTMLTableRowElement).style.background = 'var(--bg-elevated)' }}
-                onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.background = rowLocked ? 'rgba(245,158,11,0.04)' : 'transparent' }}
-              >
-                {cols.map(col => (
-                  <EditableCell
-                    key={col.k}
-                    value={row[col.k] as string | number | undefined}
-                    colKey={col.k}
-                    colType={col.type}
-                    rowId={row._id ?? ''}
-                    readOnly={col.ro || rowLocked || isBookLocked}
-                    isMatch={isMatch}
-                    ellipsis={!col.wrap}
-                    highlightText={highlightText}
-                    onSave={onSaveCell}
-                  />
-                ))}
-                <td style={{
-                  padding: '4px 6px', width: 110, whiteSpace: 'nowrap',
-                  borderLeft: '1px solid var(--border)',
-                }}>
-                  <div style={{ display: 'flex', gap: 2, justifyContent: 'center', alignItems: 'center' }}>
-                    {/* Log per baris */}
-                    <button
-                      onClick={() => onOpenRowHistory(row)}
-                      title="Riwayat baris ini"
-                      aria-label={`Riwayat baris ${row.no}`}
-                      style={{
-                        width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        borderRadius: 6, border: 'none', background: 'transparent',
-                        color: 'var(--text-muted)', cursor: 'pointer', flexShrink: 0,
-                      }}
-                      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(245,158,11,0.12)'; e.currentTarget.style.color = 'var(--warning)' }}
-                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}
-                    >
-                      <History size={13} />
-                    </button>
-                    {/* Lock per baris */}
-                    {!isBookLocked && (
-                      <button
-                        onClick={() => onToggleRowLock(row)}
-                        title={rowLocked ? 'Buka kunci baris' : 'Kunci baris'}
-                        aria-label={rowLocked ? `Buka kunci baris ${row.no}` : `Kunci baris ${row.no}`}
-                        aria-pressed={rowLocked}
-                        style={{
-                          width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                          borderRadius: 6, border: 'none', flexShrink: 0,
-                          background: rowLocked ? 'rgba(245,158,11,0.15)' : 'transparent',
-                          color: rowLocked ? 'var(--warning)' : 'var(--text-muted)',
-                          cursor: 'pointer',
-                        }}
-                        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(245,158,11,0.18)'; e.currentTarget.style.color = 'var(--warning)' }}
-                        onMouseLeave={e => { e.currentTarget.style.background = rowLocked ? 'rgba(245,158,11,0.15)' : 'transparent'; e.currentTarget.style.color = rowLocked ? 'var(--warning)' : 'var(--text-muted)' }}
-                      >
-                        <LockKeyhole size={13} />
+              return (
+                <tr
+                  key={row._id}
+                  data-row-id={row._id}
+                  className={[locked ? 'lk' : '', flashing ? 'rg-flash' : ''].filter(Boolean).join(' ') || undefined}
+                  style={{ ['--i' as string]: Math.min(i, 14) }}
+                  onAnimationEnd={e => { if (flashing && e.animationName === 'rg-fl') onFlashEnd?.() }}
+                >
+                  {cols.map((col, ci) => (
+                    <EditableCell
+                      key={col.k}
+                      value={row[col.k] as string | number | undefined}
+                      colKey={col.k}
+                      colType={col.type}
+                      rowId={row._id ?? ''}
+                      readOnly={col.ro || locked}
+                      isMatch={isFiltering}
+                      ellipsis={!col.wrap}
+                      frozen={ci === 0}
+                      badge={col.k === 'no'}
+                      highlightText={highlightText}
+                      onSave={onSaveCell}
+                    />
+                  ))}
+                  <td className="sr ro">
+                    <div className="rg-ra">
+                      <button type="button" onClick={() => onOpenDetail(row)}
+                        aria-label={`Detail baris No. ${no}`} title="Detail baris">
+                        <Maximize2 size={16} aria-hidden="true" />
                       </button>
-                    )}
-                    {/* Hapus baris */}
-                    {!rowLocked && !isBookLocked && (
-                      <button
-                        onClick={() => onRequestDelete(row)}
-                        title="Hapus baris ini"
-                        aria-label={`Hapus baris ${row.no}`}
-                        style={{
-                          width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                          borderRadius: 6, border: 'none', background: 'transparent',
-                          color: 'var(--text-muted)', cursor: 'pointer', flexShrink: 0,
-                        }}
-                        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.15)'; e.currentTarget.style.color = 'var(--danger)' }}
-                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}
-                      >
-                        <Trash2 size={13} />
+                      <button type="button" className="h2" onClick={() => onOpenRowHistory(row)}
+                        aria-label={`Riwayat baris No. ${no}`} title="Riwayat baris ini">
+                        <History size={16} aria-hidden="true" />
                       </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            )
-          })}
+                      {isBookLocked
+                        ? <span className="sp" aria-hidden="true" />
+                        : (
+                          <button type="button" className={rowLocked ? 'on' : undefined}
+                            onClick={() => onToggleRowLock(origIdx)}
+                            aria-pressed={rowLocked}
+                            aria-label={rowLocked ? `Buka kunci baris No. ${no}` : `Kunci baris No. ${no}`}
+                            title={rowLocked ? 'Buka kunci baris' : 'Kunci baris'}>
+                            <LockKeyhole size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      {locked
+                        ? <span className="sp" aria-hidden="true" />
+                        : (
+                          <button type="button" className="d" onClick={() => onRequestDelete(row)}
+                            aria-label={`Hapus baris No. ${no}`} title="Hapus baris ini">
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
         </tbody>
-        {/* Baris Tambah — di bawah data terakhir */}
-        {!isFiltering && canAdd && (
-          <tbody>
-            <tr
-              onClick={onAddEmptyRow}
-              style={{ cursor: 'pointer', borderTop: '1px dashed var(--border)' }}
-              onMouseEnter={e => { (e.currentTarget as HTMLTableRowElement).style.background = 'rgba(59,130,246,0.06)' }}
-              onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.background = 'transparent' }}
-            >
-              <td
-                colSpan={cols.length + 1}
-                style={{
-                  padding: '10px 14px', fontSize: 13, fontWeight: 600,
-                  color: 'var(--accent)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Plus size={14} />
-                  Tambah baris
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        )}
       </table>
     </div>
   )

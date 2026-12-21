@@ -16,6 +16,13 @@
 //   agar Header bisa menampilkan badge hasil pencarian yang
 //   akurat, alih-alih hardcode "0/0". page.tsx (yang punya akses
 //   ke data & hasil filter) yang memanggil setSearchCounts().
+//
+// Redesain Registra Desa: state tampilan sidebarCollapsed (`brSidebar`) dan textSize
+// (`brTextSize`) dibaca/ditulis lewat lib/theme.ts + hooks/useViewPrefs.ts.
+// `pendingDialog` = permintaan membuka Cetak/Export dari luar halaman buku (K7).
+//
+// v1.3+: buku/tahun aktif dipertahankan di localStorage; peringatan beforeunload
+// bila masih ada tulis RTDB yang belum diakui server.
 // ─────────────────────────────────────────────
 
 import {
@@ -32,9 +39,11 @@ import { ref, onValue } from 'firebase/database'
 import { BOOKS, DEFAULT_YEAR, YEARS } from '@/constants/books'
 import type { BookDef, ToastMessage } from '@/types'
 import { getPendingWrites } from '@/lib/pendingWrites'
+import { useSidebarCollapsed, useTextSize } from '@/hooks/useViewPrefs'
+import { writeSidebarCollapsed, writeTextSize, type TextSize } from '@/lib/theme'
 
-/** Modal yang bisa diminta dari mana saja (mis. Sidebar) dan dibuka oleh halaman /app. */
-export type RequestedModal = 'print' | 'export'
+/** Dialog yang dibuka dari luar halaman buku (Sidebar) dan dibuka oleh halaman /app. */
+export type AppDialogKind = 'print' | 'export'
 
 const LS_YEAR = 'brYear'
 const LS_BOOK = 'brBook'
@@ -71,10 +80,16 @@ interface AppContextValue {
   filteredCount: number
   totalCount: number
   setSearchCounts: (filtered: number, total: number) => void
-  /** Minta halaman /app membuka modal (menggantikan CustomEvent window yang tidak punya pendengar di halaman lain). */
-  requestedModal: RequestedModal | null
-  requestModal: (m: RequestedModal) => void
-  clearRequestedModal: () => void
+  /** Tampilan: sidebar diciutkan jadi rel ikon. Tersimpan di `brSidebar`. */
+  sidebarCollapsed: boolean
+  setSidebarCollapsed: (collapsed: boolean) => void
+  /** Tampilan: ukuran teks. Tersimpan di `brTextSize`. */
+  textSize: TextSize
+  setTextSize: (size: TextSize) => void
+  /** Permintaan membuka Cetak/Export setelah berpindah ke /app (menggantikan CustomEvent window). */
+  pendingDialog: AppDialogKind | null
+  requestDialog: (kind: AppDialogKind) => void
+  clearPendingDialog: () => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -87,7 +102,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // membaca localStorage di initializer tidak menyebabkan mismatch hidrasi.
   const [activeBook, setActiveBookState] = useState<BookDef>(readStoredBook)
   const [activeYear, setActiveYearState] = useState<string>(readStoredYear)
-  const [requestedModal, setRequestedModal] = useState<RequestedModal | null>(null)
+  const [pendingDialog, setPendingDialog] = useState<AppDialogKind | null>(null)
+  const sidebarCollapsed = useSidebarCollapsed()
+  const textSize         = useTextSize()
 
   const setActiveBook = useCallback((book: BookDef) => {
     setActiveBookState(book)
@@ -97,8 +114,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setActiveYearState(year)
     try { localStorage.setItem(LS_YEAR, year) } catch { /* abaikan */ }
   }, [])
-  const requestModal = useCallback((m: RequestedModal) => setRequestedModal(m), [])
-  const clearRequestedModal = useCallback(() => setRequestedModal(null), [])
+  const requestDialog      = useCallback((kind: AppDialogKind) => setPendingDialog(kind), [])
+  const clearPendingDialog = useCallback(() => setPendingDialog(null), [])
   const [isOnline, setIsOnline]     = useState(true)
   const [toastQueue, setToastQueue] = useState<ToastMessage[]>([])
   const [searchQuery, setSearchQuery] = useState<string>('')
@@ -163,7 +180,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toastQueue, showToast, dismissToast,
       searchQuery, setSearchQuery,
       filteredCount, totalCount, setSearchCounts,
-      requestedModal, requestModal, clearRequestedModal,
+      sidebarCollapsed, setSidebarCollapsed: writeSidebarCollapsed,
+      textSize, setTextSize: writeTextSize,
+      pendingDialog, requestDialog, clearPendingDialog,
     }}>
       {children}
     </AppContext.Provider>
