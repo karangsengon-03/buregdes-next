@@ -16,6 +16,18 @@
 //   agar Header bisa menampilkan badge hasil pencarian yang
 //   akurat, alih-alih hardcode "0/0". page.tsx (yang punya akses
 //   ke data & hasil filter) yang memanggil setSearchCounts().
+//
+// Redesain Registra Desa (Fase 1): menambah state TAMPILAN baru saja —
+// sidebarCollapsed (rel ikon, kunci localStorage `brSidebar`) dan
+// textSize (kunci `brTextSize`). Nilainya dibaca/ditulis lewat
+// lib/theme.ts + hooks/useViewPrefs.ts (useSyncExternalStore), jadi
+// tidak ada setState-di-effect dan tidak ada hydration mismatch.
+// State yang sudah ada TIDAK diubah.
+//
+// Fase 3 (K7): menambah flag tampilan `pendingDialog` — Cetak/Export yang
+// dipicu dari halaman selain /app (mis. /app/settings) menaruh permintaan
+// di sini lalu berpindah ke /app; AppPage membukanya saat mount. Hanya
+// state tampilan, tidak ada tulis ke RTDB.
 // ─────────────────────────────────────────────
 
 import {
@@ -31,6 +43,11 @@ import { db } from '@/lib/firebase'
 import { ref, onValue } from 'firebase/database'
 import { BOOKS, DEFAULT_YEAR } from '@/constants/books'
 import type { BookDef, ToastMessage } from '@/types'
+import { useSidebarCollapsed, useTextSize } from '@/hooks/useViewPrefs'
+import { writeSidebarCollapsed, writeTextSize, type TextSize } from '@/lib/theme'
+
+/** Dialog yang dibuka dari luar AppPage (Sidebar). */
+export type AppDialogKind = 'print' | 'export'
 
 interface AppContextValue {
   activeBook: BookDef
@@ -49,6 +66,16 @@ interface AppContextValue {
   filteredCount: number
   totalCount: number
   setSearchCounts: (filtered: number, total: number) => void
+  /** BARU (tampilan): sidebar diciutkan jadi rel ikon. Tersimpan di `brSidebar`. */
+  sidebarCollapsed: boolean
+  setSidebarCollapsed: (collapsed: boolean) => void
+  /** BARU (tampilan): ukuran teks. Tersimpan di `brTextSize`. */
+  textSize: TextSize
+  setTextSize: (size: TextSize) => void
+  /** BARU (tampilan, K7): permintaan membuka Cetak/Export setelah berpindah ke /app. */
+  pendingDialog: AppDialogKind | null
+  requestDialog: (kind: AppDialogKind) => void
+  clearPendingDialog: () => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -61,7 +88,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [filteredCount, setFilteredCount] = useState(0)
   const [totalCount, setTotalCount]       = useState(0)
+  const [pendingDialog, setPendingDialog]   = useState<AppDialogKind | null>(null)
   const toastTimer                  = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sidebarCollapsed = useSidebarCollapsed()
+  const textSize         = useTextSize()
 
   // Firebase connection monitor
   useEffect(() => {
@@ -102,6 +132,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTotalCount(total)
   }, [])
 
+  const requestDialog      = useCallback((kind: AppDialogKind) => setPendingDialog(kind), [])
+  const clearPendingDialog = useCallback(() => setPendingDialog(null), [])
+
   return (
     <AppContext.Provider value={{
       activeBook, setActiveBook,
@@ -110,6 +143,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toastQueue, showToast, dismissToast,
       searchQuery, setSearchQuery,
       filteredCount, totalCount, setSearchCounts,
+      sidebarCollapsed, setSidebarCollapsed: writeSidebarCollapsed,
+      textSize, setTextSize: writeTextSize,
+      pendingDialog, requestDialog, clearPendingDialog,
     }}>
       {children}
     </AppContext.Provider>

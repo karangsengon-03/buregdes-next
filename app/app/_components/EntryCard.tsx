@@ -1,118 +1,121 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — app/app/_components/EntryCard.tsx
-// Satu kartu data (dipakai di mode Card View). Diekstrak dari
-// app/app/page.tsx (refactoring 2026-08) — perilaku TIDAK berubah.
+// Registra Desa — app/app/_components/EntryCard.tsx (Fase 4)
+// Satu kartu data (tampilan Kartu): judul (kolom utama) + kolom lain +
+// aksi (detail, riwayat ≥700px, kunci, hapus) + status Terkunci.
+//
+// K1: `rowIdx` = indeks ASLI baris di daftar penuh (bukan posisi di
+// daftar terfilter) — dipakai untuk toggle kunci. Nomor yang tampil
+// tetap `row.no`.
 // ─────────────────────────────────────────────
 
-import { LockKeyhole, Pencil, Trash2 } from 'lucide-react'
+import { LockKeyhole, Trash2, Maximize2, History } from 'lucide-react'
 import type { BookRow, HighlightPart, BookColumn } from '@/types'
 import { HighlightedText } from './HighlightedText'
-import { formatDateDisplay, DATA_COLOR, DATA_MONO } from './format'
+import { cellDisplay } from './format'
 
 interface EntryCardProps {
   row:           BookRow
+  /** Indeks ASLI baris di daftar penuh (K1). */
   rowIdx:        number
+  /** Urutan tampil (untuk jeda animasi masuk). */
+  order:         number
   cols:          BookColumn[]
+  /** Kunci kolom judul (mis. 'tentang'/'uraian'); undefined → tanpa judul khusus. */
+  titleKey?:     string
+  /** Terkunci = kunci per-baris ATAU kunci buku. */
   isLocked:      boolean
+  /** Hanya kunci per-baris (status tombol kunci). */
+  rowLocked:     boolean
   globalLocked:  boolean
   isMatch:       boolean
+  flash?:        boolean
   highlightText: (text: string) => HighlightPart[]
-  onEdit:        (row: BookRow) => void
+  onOpenDetail:  (row: BookRow) => void
+  onOpenHistory: (row: BookRow) => void
   onDelete:      (row: BookRow) => void
-  onToggleLock:  (ri: number) => void
+  onToggleLock:  (origIdx: number) => void
+  onFlashEnd?:   () => void
 }
 
 export function EntryCard({
-  row, rowIdx, cols, isLocked, globalLocked, isMatch,
-  highlightText, onEdit, onDelete, onToggleLock,
+  row, rowIdx, order, cols, titleKey, isLocked, rowLocked, globalLocked, isMatch, flash = false,
+  highlightText, onOpenDetail, onOpenHistory, onDelete, onToggleLock, onFlashEnd,
 }: EntryCardProps) {
-  const contentCols = cols.filter(c => !c.ro)
+  const titleCol   = titleKey ? cols.find(c => c.k === titleKey) : undefined
+  const fieldCols  = cols.filter(c => !c.ro && c.k !== titleKey)
+  const no         = row.no ?? rowIdx + 1
 
-  const renderVal = (col: typeof cols[0], val: string | number | undefined) => {
-    const raw     = val !== undefined && val !== null && val !== '' ? String(val) : '—'
-    const display = col.type === 'date' && raw !== '—' ? formatDateDisplay(val) : raw
-    const isEmpty = display === '—'
-    const color   = isEmpty ? 'var(--text-muted)' : col.type === 'mono' ? DATA_MONO : DATA_COLOR
-    if (isMatch && !isEmpty) {
-      const parts = highlightText(display)
-      return <HighlightedText parts={parts} colType={col.type} />
-    }
-    return (
-      <span style={{
-        color,
-        fontFamily: col.type === 'mono' ? 'var(--font-mono, "JetBrains Mono", monospace)' : 'inherit',
-        fontSize: 14,
-      }}>
-        {display}
-      </span>
-    )
+  const renderVal = (col: BookColumn) => {
+    const { text, empty } = cellDisplay(col.type, row[col.k] as string | number | undefined)
+    if (empty) return '—'
+    return isMatch ? <HighlightedText parts={highlightText(text)} /> : text
   }
 
+  const title = titleCol ? cellDisplay(titleCol.type, row[titleCol.k] as string | number | undefined) : null
+
   return (
-    <div style={{
-      background: isLocked ? 'rgba(245,158,11,0.05)' : isMatch ? 'rgba(59,130,246,0.05)' : 'var(--bg-card)',
-      borderRadius: 12,
-      border: `1px solid ${isLocked ? 'rgba(245,158,11,0.25)' : isMatch ? 'rgba(59,130,246,0.25)' : 'var(--border)'}`,
-      overflow: 'hidden',
-    }}>
-      <div style={{
-        padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8,
-        borderBottom: '1px solid var(--border)',
-      }}>
-        <span style={{
-          padding: '0 8px', minWidth: 'fit-content', height: 30,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          borderRadius: 7, flexShrink: 0,
-          background: isLocked ? 'rgba(245,158,11,0.15)' : 'var(--accent-subtle)',
-          color: isLocked ? 'var(--warning)' : 'var(--accent)',
-          fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
-          fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
-        }}>
-          {row.no ?? rowIdx + 1}
-        </span>
-        {isLocked && (
-          <span style={{
-            fontSize: 10, fontWeight: 600, color: 'var(--warning)',
-            background: 'rgba(245,158,11,0.12)', borderRadius: 5, padding: '2px 7px',
-          }}>Terkunci</span>
-        )}
-        <div style={{ flex: 1 }} />
-        <div style={{ display: 'flex', gap: 4 }}>
-          {!globalLocked && (
-            <button onClick={() => onToggleLock(rowIdx)} title={isLocked ? 'Buka kunci' : 'Kunci baris'}
-              style={{
-                width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                borderRadius: 7, border: 'none',
-                background: isLocked ? 'rgba(245,158,11,0.15)' : 'transparent',
-                color: isLocked ? 'var(--warning)' : 'var(--text-muted)', cursor: 'pointer',
-              }}>
-              <LockKeyhole size={14} />
-            </button>
-          )}
-          {!isLocked && !globalLocked && (
-            <button onClick={() => onEdit(row)} title="Edit"
-              style={{ width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', transition: 'background var(--transition-fast), color var(--transition-fast)' }}>
-              <Pencil size={14} />
-            </button>
-          )}
-          {!isLocked && !globalLocked && (
-            <button onClick={() => onDelete(row)} title="Hapus"
-              style={{ width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', transition: 'background var(--transition-fast), color var(--transition-fast)' }}>
-              <Trash2 size={14} />
-            </button>
-          )}
+    <div
+      data-row-id={row._id}
+      className={['rg-ec', isLocked ? 'lk' : '', flash ? 'rg-flash' : ''].filter(Boolean).join(' ')}
+      style={{ ['--i' as string]: Math.min(order, 14) }}
+      onAnimationEnd={e => { if (flash && e.animationName === 'rg-fl') onFlashEnd?.() }}
+    >
+      <div className="rg-eh">
+        <span className="rg-no">{no}</span>
+        {isLocked && <span className="rg-tag"><LockKeyhole size={12} aria-hidden="true" /> Terkunci</span>}
+        <span style={{ flex: 1 }} />
+        <div className="rg-ra">
+          <button type="button" onClick={() => onOpenDetail(row)}
+            aria-label={`Detail baris No. ${no}`} title="Detail baris">
+            <Maximize2 size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="h2" onClick={() => onOpenHistory(row)}
+            aria-label={`Riwayat baris No. ${no}`} title="Riwayat baris ini">
+            <History size={16} aria-hidden="true" />
+          </button>
+          {globalLocked
+            ? <span className="sp" aria-hidden="true" />
+            : (
+              <button type="button" className={rowLocked ? 'on' : undefined}
+                onClick={() => onToggleLock(rowIdx)}
+                aria-pressed={rowLocked}
+                aria-label={rowLocked ? `Buka kunci baris No. ${no}` : `Kunci baris No. ${no}`}
+                title={rowLocked ? 'Buka kunci baris' : 'Kunci baris'}>
+                <LockKeyhole size={16} aria-hidden="true" />
+              </button>
+            )}
+          {isLocked
+            ? <span className="sp" aria-hidden="true" />
+            : (
+              <button type="button" className="d" onClick={() => onDelete(row)}
+                aria-label={`Hapus baris No. ${no}`} title="Hapus baris ini">
+                <Trash2 size={16} aria-hidden="true" />
+              </button>
+            )}
         </div>
       </div>
-      <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {contentCols.map(col => (
-          <div key={col.k}>
-            <p style={{ margin: '0 0 2px', fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              {col.l}
-            </p>
-            <div>{renderVal(col, row[col.k] as string | number | undefined)}</div>
-          </div>
-        ))}
+
+      {title && (
+        <h3>
+          {title.empty
+            ? <span style={{ color: 'var(--text-muted)' }}>Tanpa judul</span>
+            : isMatch ? <HighlightedText parts={highlightText(title.text)} /> : title.text}
+        </h3>
+      )}
+
+      <div className="rg-ef">
+        {fieldCols.map(col => {
+          const { empty } = cellDisplay(col.type, row[col.k] as string | number | undefined)
+          return (
+            <div key={col.k}>
+              <small>{col.l}</small>
+              <span className={[col.type === 'mono' ? 'm' : '', empty ? 'e' : ''].filter(Boolean).join(' ') || undefined}>
+                {renderVal(col)}
+              </span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

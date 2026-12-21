@@ -1,22 +1,28 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — ExportModal (Session 10)
-// 4 opsi: Excel buku ini · Excel semua buku · PDF · Backup/Restore JSON
+// Registra Desa — ExportModal (Fase 5: tampilan sheet/dialog)
+// 5 opsi: Excel buku ini · Excel semua buku · PDF · Backup JSON · Restore JSON
+//
+// Fase 5 HANYA mengubah tampilan: seluruh handler (ekspor, validasi file
+// restore, konfirmasi dua langkah Restore: pratinjau → tombol konfirmasi
+// terpisah), pesan, dan urutan alur IDENTIK dengan sebelumnya. Baru:
+// kerangka ModalShell (sheet bawah di HP, dialog tengah di ≥700px; fokus,
+// Tab, Escape, kembalikan fokus), pilihan bergaya .rg-op, warna lewat token.
 // ─────────────────────────────────────────────
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useId, useRef } from 'react'
 import {
   FileSpreadsheet, FileText, Download, X,
-  CheckCircle2, DatabaseBackup, Upload, ChevronRight,
+  CheckCircle2, DatabaseBackup, Upload, ChevronRight, ChevronLeft,
   AlertTriangle,
 } from 'lucide-react'
 import { useDesaInfo }  from '@/hooks/useDesaInfo'
 import { BOOKS }        from '@/constants/books'
-import { Z }             from '@/constants/z-index'
 import { useBookData }  from '@/hooks/useBookData'
 import type { BookDef, BookRow } from '@/types'
 import type { ValidationResult } from '@/lib/backupRestore'
 import { createLogger } from '@/lib/logger'
+import { ModalShell } from './ModalShell'
 
 const log = createLogger('ExportModal')
 
@@ -50,6 +56,7 @@ function useAllBooksData(year: string, enabled: boolean) {
 
 export function ExportModal({ open, book, rows, year, onClose }: ExportModalProps) {
   const { desaInfo }        = useDesaInfo()
+  const titleId = useId()
   const [panel, setPanel]   = useState<ActivePanel>(null)
   const [state, setState]   = useState<ExportState>('idle')
   const [errMsg, setErrMsg] = useState('')
@@ -82,6 +89,17 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
     reset()
     onClose()
   }, [onClose, reset])
+
+  // Fase 7 (B33): Restore SEDANG MENULIS ke RTDB = panel Restore + loading + file
+  // sudah lolos pratinjau (pendingFile terisi; selama memeriksa file pendingFile
+  // masih kosong, jadi memeriksa tetap boleh ditutup). Selama itu modal tidak
+  // boleh tertutup lewat X / latar / Escape / tombol kembali — penulisan tetap
+  // berjalan di belakang, dan hasilnya (berhasil/gagal) harus terlihat user.
+  const restoreWriting = panel === 'restore' && state === 'loading' && pendingFile !== null
+  const guardedClose = useCallback(() => {
+    if (restoreWriting) return
+    handleClose()
+  }, [restoreWriting, handleClose])
 
   const goPanel = useCallback((p: ActivePanel) => {
     setPanel(p)
@@ -177,7 +195,9 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       const result = await restoreJSON(pendingFile, year)
       setRestoreInfo(
         `Berhasil restore ${result.booksRestored.length} buku (${result.booksRestored.join(', ')}).` +
-        (result.desaInfo ? ' Info desa diperbarui.' : '')
+        (result.desaInfo ? ' Info desa diperbarui.' : '') +
+        (result.lockedRows ? ` ${result.lockedRows} kunci baris dipulihkan.` : '') +
+        (result.lockedRowsFailed ? ' Kunci baris GAGAL dipulihkan — pasang ulang kunci baris secara manual.' : '')
       )
       setState('done')
       setPendingFile(null)
@@ -200,366 +220,290 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
   const menuItems: {
     id: ActivePanel
     icon: React.ReactNode
-    color: string
-    bg: string
+    // Fase 8 (D5): ubin ikon seragam indigo (prototype); hanya Restore bernada peringatan (amber)
+    tone: '' | 'wn'
     title: string
     sub: string
   }[] = [
     {
       id: 'excel-single',
-      icon: <FileSpreadsheet size={17} />,
-      color: 'var(--success)', bg: 'var(--success-subtle)',
+      icon: <FileSpreadsheet size={20} aria-hidden="true" />,
+      tone: '',
       title: 'Excel — Buku Ini',
       sub: `${book.kode} · ${rows.length} baris`,
     },
     {
       id: 'excel-all',
-      icon: <FileSpreadsheet size={17} />,
-      color: '#34D399', bg: 'rgba(52,211,153,0.12)',
+      icon: <FileSpreadsheet size={20} aria-hidden="true" />,
+      tone: '',
       title: 'Excel — Semua Buku',
       sub: 'A1–A6 dalam 1 file · 6 sheet',
     },
     {
       id: 'pdf',
-      icon: <FileText size={17} />,
-      color: '#F87171', bg: 'rgba(248,113,113,0.12)',
+      icon: <FileText size={20} aria-hidden="true" />,
+      tone: '',
       title: 'PDF — Buku Ini',
       sub: `${book.kode} · landscape A4`,
     },
     {
       id: 'backup',
-      icon: <DatabaseBackup size={17} />,
-      color: 'var(--accent)', bg: 'var(--accent-subtle)',
+      icon: <DatabaseBackup size={20} aria-hidden="true" />,
+      tone: '',
       title: 'Backup JSON',
       sub: `Snapshot data TA ${year}`,
     },
     {
       id: 'restore',
-      icon: <Upload size={17} />,
-      color: 'var(--warning)', bg: 'var(--warning-subtle)',
+      icon: <Upload size={20} aria-hidden="true" />,
+      tone: 'wn',
       title: 'Restore JSON',
       sub: 'Upload file backup ke RTDB',
     },
   ]
 
+  const panelTitle =
+    panel === null             ? 'Export & Backup'
+    : panel === 'excel-single' ? 'Excel — Buku Ini'
+    : panel === 'excel-all'    ? 'Excel — Semua Buku'
+    : panel === 'pdf'          ? 'PDF — Buku Ini'
+    : panel === 'backup'       ? 'Backup JSON'
+    :                            'Restore JSON'
+
   return (
-    <>
-      <div onClick={handleClose} style={{ position: 'fixed', inset: 0, zIndex: Z.OVERLAY_BACKDROP, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }} />
-
-      <div style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z.OVERLAY_PANEL,
-        background: 'var(--bg-elevated)',
-        borderRadius: '18px 18px 0 0',
-        border: '1px solid var(--border)', borderBottom: 'none',
-        padding: '0 0 env(safe-area-inset-bottom)',
-        maxWidth: 480, margin: '0 auto',
-        maxHeight: '90dvh', overflow: 'hidden',
-        display: 'flex', flexDirection: 'column',
-      }}>
-        {/* Handle */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0 6px', flexShrink: 0 }}>
-          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--border)' }} />
-        </div>
-
-        {/* Header */}
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '6px 16px 12px', borderBottom: '1px solid var(--border)', flexShrink: 0,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {panel && (
-              <button onClick={() => { setPanel(null); reset() }} style={{
-                width: 32, height: 32, borderRadius: 8, border: 'none',
-                background: 'var(--bg-card)', color: 'var(--text-muted)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: 'pointer', fontSize: 18, fontWeight: 700,
-                transition: 'background var(--transition-fast)',
-              }}>‹</button>
-            )}
-            <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
-              {panel === null             ? 'Export & Backup'
-               : panel === 'excel-single' ? 'Excel — Buku Ini'
-               : panel === 'excel-all'    ? 'Excel — Semua Buku'
-               : panel === 'pdf'          ? 'PDF — Buku Ini'
-               : panel === 'backup'       ? 'Backup JSON'
-               :                           'Restore JSON'}
-            </p>
-          </div>
-          <button onClick={handleClose} style={{
-            width: 32, height: 32, borderRadius: 8, border: 'none',
-            background: 'transparent', color: 'var(--text-muted)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-            transition: 'background var(--transition-fast)',
-          }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+    <ModalShell
+      onClose={guardedClose}
+      titleId={titleId}
+      layer="overlay"
+      scroll
+      refocusKey={`${panel ?? 'menu'}|${pendingFile ? 'preview' : '-'}`}
+    >
+      <div className="rg-mh">
+        {panel ? (
+          <button
+            type="button" className="rg-ib" aria-label="Kembali ke menu Export"
+            disabled={restoreWriting}
+            onClick={() => { setPanel(null); reset() }}
           >
-            <X size={16} />
+            <ChevronLeft size={20} aria-hidden="true" />
           </button>
+        ) : (
+          <span className="rg-mic"><Download size={22} aria-hidden="true" /></span>
+        )}
+        <div className="tx">
+          <h2 id={titleId}>{panelTitle}</h2>
+          <p className="sub">{book.kode} · TA {year}</p>
         </div>
-
-        {/* Content */}
-        <div style={{ padding: '12px 16px 20px', overflowY: 'auto', flex: 1 }}>
-
-          {/* ── MENU UTAMA ── */}
-          {panel === null && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {menuItems.map((item) => (
-                <button key={item.id} onClick={() => goPanel(item.id)} style={{
-                  display: 'flex', alignItems: 'center', gap: 12,
-                  padding: '12px 14px', borderRadius: 12,
-                  border: '1px solid var(--border)', background: 'var(--bg-card)',
-                  cursor: 'pointer', textAlign: 'left', width: '100%',
-                }}>
-                  <div style={{
-                    width: 36, height: 36, borderRadius: 'var(--radius-md)', background: item.bg,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    flexShrink: 0, color: item.color,
-                  }}>{item.icon}</div>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {item.title}
-                    </p>
-                    <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                      {item.sub}
-                    </p>
-                  </div>
-                  <ChevronRight size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* ── EXCEL SINGLE ── */}
-          {panel === 'excel-single' && (
-            <>
-              <InfoRow label="Buku"  value={`${book.kode} — ${book.judul}`} />
-              <InfoRow label="Tahun" value={`TA ${year}`} />
-              <InfoRow label="Baris" value={`${rows.length} baris data`} />
-              <InfoRow label="Desa"  value={desaInfo.desa ? `Desa ${desaInfo.desa}` : '(belum diisi)'} />
-              {rows.length === 0 && <EmptyWarning />}
-              {state === 'error' && <ErrorBanner msg={errMsg} />}
-              <ExportBtn
-                state={state}
-                onClick={handleExcelSingle}
-                label={<><Download size={16}/> Download Excel</>}
-                loadingLabel="Menyiapkan file..."
-              />
-            </>
-          )}
-
-          {/* ── EXCEL ALL ── */}
-          {panel === 'excel-all' && (
-            <>
-              <InfoRow label="Buku"  value="A1, A2, A3, A4, A5, A6 (6 sheet)" />
-              <InfoRow label="Tahun" value={`TA ${year}`} />
-              <InfoRow label="Desa"  value={desaInfo.desa ? `Desa ${desaInfo.desa}` : '(belum diisi)'} />
-              <div style={{
-                marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                background: 'var(--accent-subtle)', border: '1px solid var(--accent-border)',
-                fontSize: 12, color: 'var(--accent)',
-              }}>
-                Semua 6 buku akan diekspor ke 1 file Excel dengan 6 sheet.
-              </div>
-              {state === 'error' && <ErrorBanner msg={errMsg} />}
-              <ExportBtn
-                state={state}
-                onClick={handleExcelAll}
-                disabled={!allRows}
-                label={<><Download size={16}/> Download Excel Semua Buku</>}
-                loadingLabel="Memuat semua buku..."
-              />
-            </>
-          )}
-
-          {/* ── PDF ── */}
-          {panel === 'pdf' && (
-            <>
-              <InfoRow label="Buku"   value={`${book.kode} — ${book.judul}`} />
-              <InfoRow label="Tahun"  value={`TA ${year}`} />
-              <InfoRow label="Baris"  value={`${rows.length} baris data`} />
-              <InfoRow label="Format" value="Landscape A4" />
-              {rows.length === 0 && <EmptyWarning />}
-              {state === 'error' && <ErrorBanner msg={errMsg} />}
-              <ExportBtn
-                state={state}
-                onClick={handlePDF}
-                label={<><FileText size={16}/> Download PDF</>}
-                loadingLabel="Membuat PDF..."
-              />
-            </>
-          )}
-
-          {/* ── BACKUP ── */}
-          {panel === 'backup' && (
-            <>
-              <InfoRow label="Sumber" value={`data/TA${year} + desaInfo`} />
-              <InfoRow label="Format" value="JSON (.json)" />
-              <div style={{
-                marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                background: 'var(--accent-subtle)', border: '1px solid var(--accent-border)',
-                fontSize: 12, color: 'var(--accent)',
-              }}>
-                File backup berisi seluruh data tabel dan info desa. Simpan di tempat aman.
-              </div>
-              {state === 'error' && <ErrorBanner msg={errMsg} />}
-              <ExportBtn
-                state={state}
-                onClick={handleBackup}
-                label={<><DatabaseBackup size={16}/> Download Backup JSON</>}
-                loadingLabel="Mengambil data RTDB..."
-                doneLabel="Backup Berhasil!"
-              />
-            </>
-          )}
-
-          {/* ── RESTORE ── */}
-          {panel === 'restore' && (
-            <>
-              {/* Tahap awal: belum ada file dipilih */}
-              {!pendingFile && (
-                <>
-                  <div style={{
-                    padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                    background: 'var(--warning-subtle)', border: '1px solid var(--warning-border)',
-                    fontSize: 12, color: 'var(--warning)',
-                    display: 'flex', gap: 8, alignItems: 'flex-start',
-                  }}>
-                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                    <span>
-                      Restore akan <strong>menimpa</strong> data tabel TA {year} dan info desa.
-                      Proses ini tidak bisa dibatalkan. File akan diperiksa dulu sebelum ditulis.
-                    </span>
-                  </div>
-                  <InfoRow label="Target" value={`data/TA${year}/tableData`} />
-                  <InfoRow label="Format" value="JSON dari Backup BuRegDes" />
-
-                  {state === 'done' && restoreInfo && (
-                    <div style={{
-                      marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                      background: 'var(--success-subtle)', border: '1px solid var(--success-border)',
-                      fontSize: 12, color: 'var(--success)',
-                      display: 'flex', gap: 8, alignItems: 'flex-start',
-                    }}>
-                      <CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                      <span>{restoreInfo}</span>
-                    </div>
-                  )}
-                  {state === 'error' && <ErrorBanner msg={errMsg} />}
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".json,application/json"
-                    onChange={handleRestoreFile}
-                    style={{ display: 'none' }}
-                  />
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={state === 'loading'}
-                    style={{
-                      width: '100%', marginTop: 14, padding: '12px 16px',
-                      borderRadius: 'var(--radius-md)', border: '1px solid var(--warning-border)',
-                      background: 'var(--warning-subtle)',
-                      color: state === 'loading' ? 'var(--text-muted)' : 'var(--warning)',
-                      fontSize: 14, fontWeight: 700,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                      cursor: state === 'loading' ? 'not-allowed' : 'pointer',
-                      opacity: state === 'loading' ? 0.72 : 1,
-                    }}
-                  >
-                    {state === 'loading' ? 'Memeriksa file...' : <><Upload size={16}/> Pilih File Backup (.json)</>}
-                  </button>
-                </>
-              )}
-
-              {/* Tahap konfirmasi: file sudah divalidasi, tampilkan preview + tombol konfirmasi */}
-              {pendingFile && validation && (
-                <>
-                  <InfoRow label="File" value={pendingFile.name} />
-                  {validation.meta?.exportedAt && (
-                    <InfoRow label="Dibuat" value={new Date(validation.meta.exportedAt).toLocaleString('id-ID')} />
-                  )}
-
-                  {validation.preview.length > 0 && (
-                    <div style={{ marginTop: 10 }}>
-                      <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 6px' }}>
-                        Akan ditulis
-                      </p>
-                      {validation.preview.map(p => (
-                        <InfoRow key={p.bookId} label={p.bookId} value={`${p.rowCount} baris`} />
-                      ))}
-                      {validation.hasDesaInfo && <InfoRow label="Info Desa" value="akan diperbarui" />}
-                    </div>
-                  )}
-
-                  {validation.issues.length > 0 && (
-                    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {validation.issues.map((issue, i) => (
-                        <div key={i} style={{
-                          padding: '8px 10px', borderRadius: 'var(--radius-sm)',
-                          background: issue.level === 'error' ? 'var(--danger-subtle)' : 'var(--warning-subtle)',
-                          border: `1px solid ${issue.level === 'error' ? 'var(--danger-border)' : 'var(--warning-border)'}`,
-                          fontSize: 11.5, color: issue.level === 'error' ? 'var(--danger)' : 'var(--warning)',
-                          display: 'flex', gap: 6, alignItems: 'flex-start',
-                        }}>
-                          <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
-                          <span>{issue.message}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {!validation.valid && (
-                    <div style={{
-                      marginTop: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-                      background: 'var(--danger-subtle)', border: '1px solid var(--danger-border)',
-                      fontSize: 12, color: 'var(--danger)', fontWeight: 600,
-                    }}>
-                      File ini tidak bisa direstore — lihat masalah di atas. Pilih file lain.
-                    </div>
-                  )}
-
-                  {state === 'error' && <ErrorBanner msg={errMsg} />}
-
-                  <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                    <button
-                      onClick={handleCancelRestore}
-                      disabled={state === 'loading'}
-                      style={{
-                        flex: 1, padding: '12px 16px', borderRadius: 'var(--radius-md)',
-                        border: '1px solid var(--border)', background: 'transparent',
-                        color: 'var(--text-secondary)', fontSize: 14, fontWeight: 600,
-                        cursor: state === 'loading' ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      Batal
-                    </button>
-                    {validation.valid && (
-                      <button
-                        onClick={handleConfirmRestore}
-                        disabled={state === 'loading'}
-                        style={{
-                          flex: 2, padding: '12px 16px', borderRadius: 'var(--radius-md)',
-                          border: 'none', background: 'var(--warning)',
-                          color: '#1a1200', fontSize: 14, fontWeight: 700,
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                          cursor: state === 'loading' ? 'not-allowed' : 'pointer',
-                          opacity: state === 'loading' ? 0.75 : 1,
-                        }}
-                      >
-                        {state === 'loading' ? 'Menulis data...' : <><AlertTriangle size={15}/> Ya, Timpa & Restore</>}
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-            </>
-          )}
-
-        </div>
+        <button type="button" className="rg-ib" onClick={guardedClose} disabled={restoreWriting} aria-label="Tutup">
+          <X size={20} aria-hidden="true" />
+        </button>
       </div>
-    </>
+
+      <div className="rg-scr rg-mb">
+
+        {/* ── MENU UTAMA ── */}
+        {panel === null && menuItems.map((item, i) => (
+          <button
+            key={item.id} type="button" className="rg-op"
+            data-autofocus={i === 0 ? true : undefined}
+            onClick={() => goPanel(item.id)}
+          >
+            <span className={`ic ${item.tone}`}>{item.icon}</span>
+            <span className="tx">
+              <b>{item.title}</b>
+              <small>{item.sub}</small>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ))}
+
+        {/* ── EXCEL SINGLE ── */}
+        {panel === 'excel-single' && (
+          <>
+            <InfoRow label="Buku"  value={`${book.kode} — ${book.judul}`} />
+            <InfoRow label="Tahun" value={`TA ${year}`} />
+            <InfoRow label="Baris" value={`${rows.length} baris data`} />
+            <InfoRow label="Desa"  value={desaInfo.desa ? `Desa ${desaInfo.desa}` : '(belum diisi)'} />
+            {rows.length === 0 && <EmptyWarning />}
+            {state === 'error' && <ErrorBanner msg={errMsg} />}
+            <ExportBtn
+              state={state}
+              onClick={handleExcelSingle}
+              label={<><Download size={16} aria-hidden="true" /> Download Excel</>}
+              loadingLabel="Menyiapkan file..."
+            />
+          </>
+        )}
+
+        {/* ── EXCEL ALL ── */}
+        {panel === 'excel-all' && (
+          <>
+            <InfoRow label="Buku"  value="A1, A2, A3, A4, A5, A6 (6 sheet)" />
+            <InfoRow label="Tahun" value={`TA ${year}`} />
+            <InfoRow label="Desa"  value={desaInfo.desa ? `Desa ${desaInfo.desa}` : '(belum diisi)'} />
+            <div className="rg-note">
+              Semua 6 buku akan diekspor ke 1 file Excel dengan 6 sheet.
+            </div>
+            {state === 'error' && <ErrorBanner msg={errMsg} />}
+            <ExportBtn
+              state={state}
+              onClick={handleExcelAll}
+              disabled={!allRows}
+              label={<><Download size={16} aria-hidden="true" /> Download Excel Semua Buku</>}
+              loadingLabel="Memuat semua buku..."
+            />
+          </>
+        )}
+
+        {/* ── PDF ── */}
+        {panel === 'pdf' && (
+          <>
+            <InfoRow label="Buku"   value={`${book.kode} — ${book.judul}`} />
+            <InfoRow label="Tahun"  value={`TA ${year}`} />
+            <InfoRow label="Baris"  value={`${rows.length} baris data`} />
+            <InfoRow label="Format" value="Landscape A4" />
+            {rows.length === 0 && <EmptyWarning />}
+            {state === 'error' && <ErrorBanner msg={errMsg} />}
+            <ExportBtn
+              state={state}
+              onClick={handlePDF}
+              label={<><FileText size={16} aria-hidden="true" /> Download PDF</>}
+              loadingLabel="Membuat PDF..."
+            />
+          </>
+        )}
+
+        {/* ── BACKUP ── */}
+        {panel === 'backup' && (
+          <>
+            <InfoRow label="Sumber" value={`data/TA${year} + desaInfo`} />
+            <InfoRow label="Format" value="JSON (.json)" />
+            <div className="rg-note">
+              File backup berisi seluruh data tabel dan info desa. Simpan di tempat aman.
+            </div>
+            {state === 'error' && <ErrorBanner msg={errMsg} />}
+            <ExportBtn
+              state={state}
+              onClick={handleBackup}
+              label={<><DatabaseBackup size={16} aria-hidden="true" /> Download Backup JSON</>}
+              loadingLabel="Mengambil data RTDB..."
+              doneLabel="Backup Berhasil!"
+            />
+          </>
+        )}
+
+        {/* ── RESTORE ── */}
+        {panel === 'restore' && (
+          <>
+            {/* Tahap awal: belum ada file dipilih */}
+            {!pendingFile && (
+              <>
+                <div className="rg-note wn" style={{ marginTop: 0 }}>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>
+                    Restore akan <strong>menimpa</strong> data tabel TA {year} dan info desa.
+                    Kunci baris pada buku yang dipulihkan ikut diganti sesuai file.
+                    Proses ini tidak bisa dibatalkan. File akan diperiksa dulu sebelum ditulis.
+                  </span>
+                </div>
+                <InfoRow label="Target" value={`data/TA${year}/tableData`} />
+                <InfoRow label="Format" value="JSON dari Backup Registra Desa" />
+
+                {state === 'done' && restoreInfo && (
+                  <div className="rg-note ok" role="status">
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    <span>{restoreInfo}</span>
+                  </div>
+                )}
+                {state === 'error' && <ErrorBanner msg={errMsg} />}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleRestoreFile}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  type="button"
+                  className="rg-ghost wn"
+                  style={{ marginTop: 14 }}
+                  data-autofocus
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={state === 'loading'}
+                >
+                  {state === 'loading' ? 'Memeriksa file...' : <><Upload size={16} aria-hidden="true" /> Pilih File Backup (.json)</>}
+                </button>
+              </>
+            )}
+
+            {/* Tahap konfirmasi: file sudah divalidasi, tampilkan preview + tombol konfirmasi */}
+            {pendingFile && validation && (
+              <>
+                <InfoRow label="File" value={pendingFile.name} />
+                {validation.meta?.exportedAt && (
+                  <InfoRow label="Dibuat" value={new Date(validation.meta.exportedAt).toLocaleString('id-ID')} />
+                )}
+
+                {validation.preview.length > 0 && (
+                  <>
+                    <p className="rg-lbl">Akan ditulis</p>
+                    {validation.preview.map(p => (
+                      <InfoRow key={p.bookId} label={p.bookId} value={`${p.rowCount} baris`} />
+                    ))}
+                    {validation.hasDesaInfo && <InfoRow label="Info Desa" value="akan diperbarui" />}
+                    {/* Fase 7: kunci baris ikut dipulihkan (kunci lama pada buku-buku di atas diganti) */}
+                    {(validation.lockedCount ?? 0) > 0 && (
+                      <InfoRow label="Kunci Baris" value={`${validation.lockedCount} dipulihkan`} />
+                    )}
+                  </>
+                )}
+
+                {validation.issues.length > 0 && (
+                  <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {validation.issues.map((issue, i) => (
+                      <div key={i} className={`rg-note sm ${issue.level === 'error' ? 'dg' : 'wn'}`} style={{ marginTop: 0 }}>
+                        <AlertTriangle size={14} aria-hidden="true" />
+                        <span>{issue.message}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!validation.valid && (
+                  <div className="rg-note dg" role="alert" style={{ fontWeight: 700 }}>
+                    File ini tidak bisa direstore — lihat masalah di atas. Pilih file lain.
+                  </div>
+                )}
+
+                {state === 'error' && <ErrorBanner msg={errMsg} />}
+
+                <div className="rg-btns" style={validation.valid ? undefined : { gridTemplateColumns: '1fr' }}>
+                  <button
+                    type="button" className="rg-ghost"
+                    data-autofocus={validation.valid ? undefined : true}
+                    onClick={handleCancelRestore}
+                    disabled={state === 'loading'}
+                  >
+                    Batal
+                  </button>
+                  {validation.valid && (
+                    <button
+                      type="button" className="rg-cta gd"
+                      onClick={handleConfirmRestore}
+                      disabled={state === 'loading'}
+                    >
+                      {state === 'loading' ? 'Menulis data...' : <><AlertTriangle size={16} aria-hidden="true" /> Ya, Timpa &amp; Restore</>}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+      </div>
+    </ModalShell>
   )
 }
 
@@ -579,27 +523,16 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
 // tampilan salah satu). Jangan disamakan nama/digabung tanpa sengaja.
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{
-      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-      padding: '7px 0', borderBottom: '1px solid var(--border)',
-    }}>
-      <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0, marginRight: 12 }}>
-        {label}
-      </span>
-      <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600, textAlign: 'right' }}>
-        {value}
-      </span>
+    <div className="rg-ir">
+      <span>{label}</span>
+      <span>{value}</span>
     </div>
   )
 }
 
 function EmptyWarning() {
   return (
-    <div style={{
-      marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-      background: 'var(--warning-subtle)', border: '1px solid var(--warning-border)',
-      fontSize: 12, color: 'var(--warning)',
-    }}>
+    <div className="rg-note wn">
       Buku ini belum memiliki data. File akan kosong.
     </div>
   )
@@ -607,11 +540,7 @@ function EmptyWarning() {
 
 function ErrorBanner({ msg }: { msg: string }) {
   return (
-    <div style={{
-      marginTop: 12, padding: '10px 12px', borderRadius: 'var(--radius-md)',
-      background: 'var(--danger-subtle)', border: '1px solid var(--danger-border)',
-      fontSize: 12, color: 'var(--danger)',
-    }}>
+    <div className="rg-note dg" role="alert">
       {msg}
     </div>
   )
@@ -629,21 +558,15 @@ function ExportBtn({
 }) {
   return (
     <button
+      type="button"
+      className={`rg-cta${state === 'done' ? ' ok' : ''}`}
+      style={{ marginTop: 14 }}
+      data-autofocus
       onClick={onClick}
       disabled={state === 'loading' || state === 'done' || disabled}
-      style={{
-        width: '100%', marginTop: 14, padding: '12px 16px',
-        borderRadius: 'var(--radius-md)', border: 'none',
-        background: state === 'done' ? 'var(--success)' : 'var(--accent)',
-        color: '#fff', fontSize: 14, fontWeight: 700,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-        cursor: state === 'loading' || state === 'done' || disabled ? 'not-allowed' : 'pointer',
-        opacity: state === 'loading' || disabled ? 0.75 : 1,
-        transition: 'background 200ms',
-      }}
     >
       {state === 'done'
-        ? <><CheckCircle2 size={16} /> {doneLabel ?? 'Berhasil!'}</>
+        ? <><CheckCircle2 size={16} aria-hidden="true" /> {doneLabel ?? 'Berhasil!'}</>
         : state === 'loading'
         ? loadingLabel
         : label}

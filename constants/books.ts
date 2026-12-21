@@ -35,7 +35,7 @@ export const BOOKS: BookDef[] = [
   {
     id: 'A3', kode: 'A.3',
     judul: 'Buku Peraturan Bersama Kepala Desa',
-    shortName: 'Perberkades',
+    shortName: 'Permakades',
     cols: [
       { k: 'no',            l: 'No',                                          w: 52,  ro: true },
       { k: 'noDitetapkan',  l: 'Nomor Ditetapkan',                            w: 130, wrap: true },

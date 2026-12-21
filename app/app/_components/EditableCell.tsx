@@ -1,18 +1,18 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — app/app/_components/EditableCell.tsx
-// Sel tabel yang bisa diedit inline (klik → input, Enter/blur →
-// simpan, Escape → batal). Diekstrak dari app/app/page.tsx
-// (refactoring 2026-08) — perilaku TIDAK berubah, termasuk fix
-// audit sebelumnya (commit() tidak menutup editor kalau onSave
-// gagal, supaya draft yang sudah diketik user tidak hilang).
+// Registra Desa — app/app/_components/EditableCell.tsx
+// Sel tabel yang bisa diedit inline (klik → input, Enter/blur → simpan,
+// Escape → batal). Logika TIDAK berubah (termasuk: commit() tidak menutup
+// editor bila onSave gagal, supaya draft tidak hilang). Fase 4: hanya
+// tampilan — latar sel OPAK lewat CSS (`.rg-tbl td`), tanpa gaya inline
+// transparan; hover lewat :hover CSS; kolom No tampil sebagai lencana.
 // ─────────────────────────────────────────────
 
 import { useState, useRef } from 'react'
 import { DateInputWithToggle } from '@/components/ui/DateInputWithToggle'
 import type { HighlightPart } from '@/types'
 import { HighlightedText } from './HighlightedText'
-import { formatDateDisplay, DATA_COLOR, DATA_MONO } from './format'
+import { cellDisplay } from './format'
 
 interface CellProps {
   value:         string | number | undefined
@@ -22,21 +22,24 @@ interface CellProps {
   readOnly?:     boolean
   isMatch?:      boolean
   ellipsis?:     boolean   // true = satu baris + ellipsis, false = bisa wrap
+  /** Kolom beku di kiri (kolom No). */
+  frozen?:       boolean
+  /** Tampilkan nilai sebagai lencana nomor (kolom No). */
+  badge?:        boolean
   highlightText: (text: string) => HighlightPart[]
   onSave:        (rowId: string, field: string, value: string | number) => Promise<void>
 }
 
-export function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch, ellipsis = true, highlightText, onSave }: CellProps) {
+export function EditableCell({
+  value, colKey, colType, rowId, readOnly, isMatch, ellipsis = true,
+  frozen = false, badge = false, highlightText, onSave,
+}: CellProps) {
   const [editing, setEditing] = useState(false)
   const [draft,   setDraft]   = useState('')
   const [saving,  setSaving]  = useState(false)
   const inputRef              = useRef<HTMLInputElement>(null)
 
-  const rawDisplay   = value !== undefined && value !== null && value !== ''
-    ? String(value) : '—'
-  const displayValue = colType === 'date' && rawDisplay !== '—'
-    ? formatDateDisplay(value) : rawDisplay
-  const isEmpty = displayValue === '—'
+  const { text: displayValue, empty: isEmpty } = cellDisplay(colType, value)
 
   const startEdit = () => {
     if (readOnly) return
@@ -54,11 +57,9 @@ export function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch,
       await onSave(rowId, colKey, trimmed)
       setEditing(false)
     } catch {
-      // Fase audit 2026-08: sebelumnya finally selalu menutup mode edit
-      // walau onSave gagal — draft yang sudah diketik user hilang tanpa
-      // penjelasan (onSave/handleUpdateCell sudah menampilkan toast error
-      // sendiri, jadi di sini cukup TIDAK menutup editor supaya draft
-      // tetap terlihat dan user bisa coba simpan lagi / Escape untuk batal).
+      // onSave (handleUpdateCell) sudah menampilkan toast error sendiri; di sini
+      // cukup TIDAK menutup editor supaya draft tetap terlihat — user bisa coba
+      // simpan lagi atau Escape untuk membatalkan.
     } finally {
       setSaving(false)
     }
@@ -70,16 +71,10 @@ export function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch,
   }
 
   if (editing) {
-    // ── Date cell: pakai DateInputWithToggle (picker ↔ manual) ──
+    // ── Sel tanggal: DateInputWithToggle (picker ↔ manual) ──
     if (colType === 'date') {
       return (
-        <td style={{
-          padding: '3px 5px', minWidth: 210,
-          background: 'var(--bg-input)',
-          boxShadow: '0 0 0 2px var(--accent) inset, 0 0 0 4px var(--accent-subtle)',
-          borderRadius: 'var(--radius-sm)',
-          borderRight: '1px solid var(--border)',
-        }}>
+        <td className="ed" style={{ minWidth: 210 }}>
           <DateInputWithToggle
             value={draft}
             onChange={setDraft}
@@ -93,57 +88,40 @@ export function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch,
       )
     }
 
-    // ── Non-date cell: input teks biasa ──
+    // ── Sel non-tanggal: input teks biasa ──
     return (
-      <td className="cell-editing" style={{ padding: '4px 6px' }}>
+      <td className="ed">
         <input
           ref={inputRef}
+          className={`rg-ci${colType === 'mono' ? ' m' : ''}`}
           type={colType === 'number' ? 'number' : 'text'}
           value={draft}
           onChange={e => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={handleKey}
           disabled={saving}
-          style={{
-            width: '100%', padding: '6px 8px', fontSize: 14, borderRadius: 6,
-            border: '1.5px solid var(--accent)',
-            background: 'var(--bg-elevated)', color: 'var(--text-primary)',
-            outline: 'none',
-            fontFamily: colType === 'mono'
-              ? 'var(--font-mono, "JetBrains Mono", monospace)' : 'inherit',
-          }}
+          aria-label="Ubah nilai sel"
         />
       </td>
     )
   }
 
   const highlightParts = isMatch && !isEmpty ? highlightText(displayValue) : null
+  const content = isEmpty ? '—'
+    : highlightParts ? <HighlightedText parts={highlightParts} />
+    : displayValue
 
-  // Warna teks: kosong (muted), mono (amber terang), data biasa (amber)
-  const textColor = isEmpty ? 'var(--text-muted)' : colType === 'mono' ? DATA_MONO : DATA_COLOR
+  const cls = [
+    ellipsis ? 'ell' : 'wr',
+    colType === 'mono' ? 'm' : '',
+    isEmpty ? 'e' : '',
+    readOnly ? 'ro' : '',
+    frozen ? 's1' : '',
+  ].filter(Boolean).join(' ')
 
   return (
-    <td
-      onClick={startEdit}
-      style={{
-        padding: '11px 12px', fontSize: 14,
-        color: textColor,
-        cursor: readOnly ? 'default' : 'pointer',
-        transition: 'background var(--transition-fast)',
-        fontFamily: colType === 'mono'
-          ? 'var(--font-mono, "JetBrains Mono", monospace)' : 'inherit',
-        background: isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent',
-        borderRight: '1px solid var(--border)',
-        overflow: 'hidden',
-        textOverflow: ellipsis ? 'ellipsis' : 'clip',
-        whiteSpace: ellipsis ? 'nowrap' : 'normal',
-      }}
-      onMouseEnter={e => { if (!readOnly) e.currentTarget.style.background = 'var(--bg-elevated)' }}
-      onMouseLeave={e => { e.currentTarget.style.background = isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent' }}
-    >
-      {isEmpty ? '—'
-        : highlightParts ? <HighlightedText parts={highlightParts} colType={colType} />
-        : displayValue}
+    <td className={cls} onClick={startEdit}>
+      {badge && !isEmpty ? <span className="rg-no">{content}</span> : content}
     </td>
   )
 }

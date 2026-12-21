@@ -6,6 +6,12 @@
 // - Mode manual  : input type="text" (bebas, bisa 2+ tanggal)
 // - Toggle icon  : Pencil (→ manual) | CalendarDays (→ picker)
 // - Mode otomatis terdeteksi dari nilai awal
+// Fase 7 (B19): ukuran sentuh — HANYA tampilan, logika tidak berubah.
+//   · Di panel/modal (compact=false): isian setinggi 48px (sama dengan .rg-in),
+//     tombol toggle 44×44.
+//   · Di sel tabel (compact): isian 44px, tombol toggle 36×36 (= tombol aksi
+//     baris). Sebelumnya ±38px / 22–26px (di bawah 44px, spec F).
+//   · Ukuran font memakai rem (mengikuti Teks Besar), bukan px.
 // ─────────────────────────────────────────────
 
 import { useState } from 'react'
@@ -100,8 +106,8 @@ export function DateInputWithToggle({
     setMode('picker')
   }
 
-  const btnSize  = compact ? 22 : 26
-  const iconSize = compact ? 11 : 13
+  const btnSize  = compact ? 36 : 44
+  const iconSize = compact ? 14 : 16
   const isManual = mode === 'manual'
 
   return (
@@ -117,10 +123,11 @@ export function DateInputWithToggle({
         placeholder={isManual ? 'cth: 28/04/2026 atau 28/04/2026 | 27/04/2026' : undefined}
         style={{
           width: '100%',
+          height: compact ? 44 : 48,
           padding: compact
-            ? `6px ${btnSize + 10}px 6px 8px`
-            : `9px ${btnSize + 14}px 9px 12px`,
-          fontSize: 14,
+            ? `0 ${btnSize + 8}px 0 10px`
+            : `0 ${btnSize + 8}px 0 14px`,
+          fontSize: compact ? '0.875rem' : '0.9375rem',
           borderRadius: compact ? 6 : 'var(--radius-md)',
           border: `1.5px solid ${compact ? 'var(--accent)' : 'var(--border-input)'}`,
           background: disabled
@@ -162,10 +169,10 @@ export function DateInputWithToggle({
             : 'Ketik manual — untuk 2 atau lebih tanggal dalam satu baris'}
           style={{
             position: 'absolute',
-            right: compact ? 4 : 6,
+            right: compact ? 4 : 2,
             width: btnSize, height: btnSize,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            borderRadius: compact ? 4 : 6,
+            borderRadius: compact ? 6 : 10,
             border: 'none', cursor: 'pointer', flexShrink: 0,
             background: isManual ? 'var(--accent-subtle)' : 'transparent',
             color:      isManual ? 'var(--accent)'        : 'var(--text-muted)',

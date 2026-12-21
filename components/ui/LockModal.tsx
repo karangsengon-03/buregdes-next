@@ -1,17 +1,26 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — LockModal (Session 9)
+// Registra Desa — LockModal (Fase 5: tampilan sheet + keypad PIN)
 //
 // Mode:
-//   'set'    → set PIN baru (belum ada PIN)
-//   'unlock' → masukkan PIN untuk buka kunci
-//   'change' → ganti PIN (butuh master password dulu)
-//   'master' → set master password (belum ada)
+//   'set'           → set PIN baru (belum ada PIN)
+//   'unlock'        → masukkan PIN untuk buka kunci
+//   'change'        → ganti PIN (butuh master password dulu)
+//   'master'        → set master password (belum ada)
+//   'change-master' → ganti master password (verifikasi lama → set baru)
+//   'relock'        → dikunci langsung (page.tsx tidak merender modal ini)
+//
+// Fase 5 HANYA mengubah tampilan: seluruh alur, validasi, dan pesan galat
+// (handleSubmit, aturan PIN 4–6 angka, master password 4–50 karakter)
+// IDENTIK dengan sebelumnya. Baru: langkah PIN memakai keypad angka
+// (PinKeypad) dengan tombol konfirmasi wajib — TIDAK ada kirim otomatis
+// pada angka ke-4. Langkah master password tetap isian teks + tombol mata.
 // ─────────────────────────────────────────────
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useId, useRef, useCallback } from 'react'
 import { Lock, Unlock, KeyRound, ShieldCheck, Eye, EyeOff, X } from 'lucide-react'
-import { Z } from '@/constants/z-index'
+import { ModalShell } from './ModalShell'
+import { PinKeypad } from './PinKeypad'
 
 export type LockModalMode = 'set' | 'unlock' | 'change' | 'master' | 'change-master' | 'relock'
 
@@ -38,6 +47,8 @@ export function LockModal({
   const [error,      setError]      = useState('')
   const [loading,    setLoading]    = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const titleId = useId()
+
 
   // Fase audit 2026-08: sebelumnya "reset state setiap modal dibuka"
   // dilakukan lewat useEffect dengan dependency [open, mode] — di-flag
@@ -73,10 +84,6 @@ export function LockModal({
     const t = setTimeout(() => inputRef.current?.focus(), 80)
     return () => clearTimeout(t)
   }, [open, mode])
-
-  const handleKey = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') onClose()
-  }, [onClose])
 
   // ── Submit logic per mode/step ─────────────
   const handleSubmit = useCallback(async () => {
@@ -195,19 +202,22 @@ export function LockModal({
   // ── Konfigurasi tampilan per mode/step ──────
   const cfg = {
     set: {
-      icon:  <Lock size={22} style={{ color: 'var(--accent)' }} />,
+      tone:  '',
+      icon:  <Lock size={22} aria-hidden="true" />,
       title: step === 'confirm' ? 'Konfirmasi PIN' : 'Buat PIN Baru',
       desc:  step === 'confirm'
         ? 'Masukkan ulang PIN untuk konfirmasi.'
         : 'Buat PIN 4–6 angka. Berlaku untuk mengunci semua buku.',
     },
     unlock: {
-      icon:  <Unlock size={22} style={{ color: 'var(--success)' }} />,
+      tone:  'ok',
+      icon:  <Unlock size={22} aria-hidden="true" />,
       title: 'Masukkan PIN',
       desc:  'Masukkan PIN untuk membuka kunci semua buku di sesi ini.',
     },
     change: {
-      icon:  <KeyRound size={22} style={{ color: 'var(--warning)' }} />,
+      tone:  'wn',
+      icon:  <KeyRound size={22} aria-hidden="true" />,
       title: step === 'master' ? 'Verifikasi Master Password'
            : step === 'newpin' || step === 'pin' ? 'PIN Baru'
            : 'Konfirmasi PIN Baru',
@@ -218,14 +228,16 @@ export function LockModal({
         : 'Masukkan ulang PIN baru untuk konfirmasi.',
     },
     master: {
-      icon:  <ShieldCheck size={22} style={{ color: 'var(--warning)' }} />,
+      tone:  'wn',
+      icon:  <ShieldCheck size={22} aria-hidden="true" />,
       title: step === 'confirm' ? 'Konfirmasi Master Password' : 'Set Master Password',
       desc:  step === 'confirm'
         ? 'Masukkan ulang master password untuk konfirmasi.'
         : 'Master password digunakan untuk mengganti PIN jika lupa. Simpan dengan aman.',
     },
     'change-master': {
-      icon:  <ShieldCheck size={22} style={{ color: 'var(--warning)' }} />,
+      tone:  'wn',
+      icon:  <ShieldCheck size={22} aria-hidden="true" />,
       title: step === 'master' ? 'Verifikasi Master Lama'
            : step === 'pin'    ? 'Master Password Baru'
            :                     'Konfirmasi Master Baru',
@@ -236,7 +248,8 @@ export function LockModal({
         : 'Masukkan ulang master password baru untuk konfirmasi.',
     },
     'relock': {
-      icon:  <Lock size={22} style={{ color: 'var(--warning)' }} />,
+      tone:  'wn',
+      icon:  <Lock size={22} aria-hidden="true" />,
       title: 'Mengunci...',
       desc:  '',
     },
@@ -271,134 +284,75 @@ export function LockModal({
     setPinVal(v)
   }
 
+  const isPinStep = !isPasswordField
+  const ctaDisabled = loading || (isPinStep ? inputValue.length < 4 : !inputValue)
+  const ctaLabel = loading ? 'Menyimpan...'
+    : mode === 'unlock' ? 'Buka Kunci'
+    : step === 'confirm' ? 'Konfirmasi & Simpan'
+    : 'Lanjut'
+
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: 'fixed', inset: 0, zIndex: Z.DIALOG,
-        background: 'rgba(0,0,0,0.6)',
-        backdropFilter: 'blur(3px)',
-        WebkitBackdropFilter: 'blur(3px)',
-        display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-      }}
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        onKeyDown={handleKey}
-        style={{
-          width: '100%', maxWidth: 480,
-          background: 'var(--bg-elevated)',
-          borderRadius: '18px 18px 0 0',
-          padding: '0 20px 32px',
-        }}
-      >
-        {/* Handle bar */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0 6px' }}>
-          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--border)' }} />
+    <ModalShell onClose={onClose} titleId={titleId} layer="dialog" refocusKey={`${mode}|${step}`}>
+      <div className="rg-mh">
+        <span className={`rg-mic ${cfg.tone}`}>{cfg.icon}</span>
+        <div className="tx">
+          <h2 id={titleId}>{cfg.title}</h2>
+          {cfg.desc && <p className="sub">{cfg.desc}</p>}
         </div>
+        <button type="button" className="rg-ib" onClick={onClose} aria-label="Tutup">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
 
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 20, paddingTop: 8 }}>
-          <div style={{
-            width: 44, height: 44, borderRadius: 12, flexShrink: 0,
-            background: 'var(--bg-card)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            {cfg.icon}
-          </div>
-          <div style={{ flex: 1 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>
-              {cfg.title}
-            </h2>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
-              {cfg.desc}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            style={{
-              width: 32, height: 32, borderRadius: 8,
-              border: '1px solid var(--border)',
-              background: 'transparent', color: 'var(--text-muted)',
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              flexShrink: 0, transition: 'background var(--transition-fast)',
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Input */}
-        <div style={{ position: 'relative', marginBottom: 8 }}>
-          <input
-            ref={inputRef}
-            type={isPasswordField ? (showPwd ? 'text' : 'password')
-                : (showPin ? 'text' : 'password')}
-            inputMode={isPasswordField ? 'text' : 'numeric'}
+      <div className="rg-mb">
+        {isPinStep ? (
+          <PinKeypad
             value={inputValue}
-            onChange={e => setInputValue(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
-            placeholder={isPasswordField ? 'Master password...' : 'Masukkan PIN (angka)...'}
-            maxLength={isPasswordField ? 50 : 6}
-            style={{
-              width: '100%', padding: '14px 44px 14px 16px',
-              borderRadius: 'var(--radius-md)', fontSize: 20,
-              letterSpacing: inputValue ? 6 : 0,
-              border: `1.5px solid ${error ? 'var(--danger)' : 'var(--border-focus)'}`,
-              background: 'var(--bg-input)', color: 'var(--text-primary)',
-              outline: 'none', boxSizing: 'border-box',
-              textAlign: 'center',
-            }}
+            onChange={setInputValue}
+            onEnter={handleSubmit}
+            inputRef={inputRef}
+            show={showPin}
+            onToggleShow={() => setShowPin(v => !v)}
+            label="PIN (angka)"
+            invalid={!!error}
           />
-          <button
-            type="button"
-            onClick={() => isPasswordField ? setShowPwd(v => !v) : setShowPin(v => !v)}
-            style={{
-              position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: 'var(--text-muted)', padding: 4,
-            }}
-          >
-            {(isPasswordField ? showPwd : showPin) ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-
-        {/* Error */}
-        {error && (
-          <p style={{ fontSize: 12, color: 'var(--danger)', margin: '0 0 12px', textAlign: 'center' }}>
-            {error}
-          </p>
+        ) : (
+          <div className="rg-pw">
+            <input
+              ref={inputRef}
+              data-autofocus
+              className="rg-in"
+              type={showPwd ? 'text' : 'password'}
+              inputMode="text"
+              value={inputValue}
+              onChange={e => setInputValue(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
+              placeholder="Master password..."
+              aria-label="Master password"
+              aria-invalid={!!error || undefined}
+              maxLength={50}
+              style={error ? { borderColor: 'var(--danger)' } : undefined}
+            />
+            <button
+              type="button" className="rg-ib" onClick={() => setShowPwd(v => !v)}
+              aria-pressed={showPwd} aria-label={showPwd ? 'Sembunyikan password' : 'Tampilkan password'}
+            >
+              {showPwd ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+            </button>
+          </div>
         )}
 
-        {/* Submit button */}
-        <button
-          onClick={handleSubmit}
-          disabled={loading || !inputValue}
-          style={{
-            width: '100%', padding: '14px',
-            borderRadius: 'var(--radius-md)', fontSize: 14, fontWeight: 700,
-            background: loading || !inputValue ? 'var(--bg-card)' : 'var(--accent)',
-            color: loading || !inputValue ? 'var(--text-muted)' : '#fff',
-            border: 'none', cursor: loading || !inputValue ? 'not-allowed' : 'pointer',
-            marginTop: error ? 0 : 12,
-            transition: 'background 150ms',
-          }}
-        >
-          {loading ? 'Menyimpan...'
-            : mode === 'unlock' ? 'Buka Kunci'
-            : step === 'confirm' ? 'Konfirmasi & Simpan'
-            : 'Lanjut'}
+        {error && <p className="rg-err" role="alert">{error}</p>}
+
+        <button type="button" className="rg-cta" style={{ marginTop: 14 }} onClick={handleSubmit} disabled={ctaDisabled}>
+          {ctaLabel}
         </button>
 
-        {/* Link ganti PIN (hanya saat mode unlock) */}
+        {/* Petunjuk lupa PIN (hanya saat mode unlock) */}
         {mode === 'unlock' && (
-          <p style={{ textAlign: 'center', margin: '12px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-            Lupa PIN? Hubungi admin untuk reset via master password.
-          </p>
+          <p className="rg-fine">Lupa PIN? Hubungi admin untuk reset via master password.</p>
         )}
       </div>
-    </div>
+    </ModalShell>
   )
 }

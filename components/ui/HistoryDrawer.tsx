@@ -1,17 +1,20 @@
 'use client'
 // ─────────────────────────────────────────────
-// BuRegDes Next — HistoryDrawer (Session 8 Fixed)
-// Bottom-sheet riwayat perubahan
+// Registra Desa — HistoryDrawer (Fase 5: tampilan sheet/dialog)
+// Riwayat perubahan: sheet bawah (HP) / dialog tengah (≥700px).
+// Nama berkas & ekspor TETAP (impor di page.tsx tidak berubah); props
+// TIDAK berubah; logika isRowShifted / groupByDay / formatRelative tetap.
 //
 // Schema entry (sesuai RTDB aktual):
 //   { bookId, colLabel, key, newVal, ri, ts, user }
 //   TIDAK ada: oldVal (memang tidak dicatat di RTDB asli)
 // ─────────────────────────────────────────────
 
+import { useId } from 'react'
 import { History, X, Clock, AlertTriangle } from 'lucide-react'
 import type { HistoryEntry } from '@/hooks/useHistory'
 import type { BookRow } from '@/types'
-import { Z } from '@/constants/z-index'
+import { ModalShell } from './ModalShell'
 
 interface HistoryDrawerProps {
   open:     boolean
@@ -76,8 +79,9 @@ function truncate(val: string | number | null, max = 40): string {
   return s.length > max ? s.slice(0, max) + '…' : s
 }
 
-// Warna avatar deterministik
-const COLORS = ['#3B82F6','#10B981','#F59E0B','#EF4444','#8B5CF6','#EC4899']
+
+// Warna avatar deterministik — dari token (palet buku + gradien merek)
+const COLORS = ['var(--book-a1)', 'var(--book-a2)', 'var(--book-a6)', 'var(--brand-gradient)']
 function userColor(name: string) {
   let h = 0
   for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
@@ -90,208 +94,79 @@ function initials(name: string) {
 export function HistoryDrawer({
   open, entries, status, bookName, onClose, rows,
 }: HistoryDrawerProps) {
+  const titleId = useId()
   if (!open) return null
 
   const groups = groupByDay(entries)
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        style={{
-          position: 'fixed', inset: 0, zIndex: Z.DRAWER_BACKDROP,
-          background: 'rgba(0,0,0,0.55)',
-          backdropFilter: 'blur(3px)',
-        }}
-      />
-
-      {/* Drawer */}
-      <div style={{
-        position: 'fixed',
-        bottom: 0, left: 0, right: 0, zIndex: Z.DRAWER_PANEL,
-        background: 'var(--bg-card)',
-        borderRadius: '18px 18px 0 0',
-        maxHeight: '82dvh',
-        display: 'flex', flexDirection: 'column',
-        boxShadow: '0 -8px 40px rgba(0,0,0,0.5)',
-      }}>
-        {/* Handle */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0 6px' }}>
-          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--border)' }} />
+    <ModalShell onClose={onClose} titleId={titleId} layer="drawer" scroll>
+      <div className="rg-mh">
+        <span className="rg-mic wn"><History size={22} aria-hidden="true" /></span>
+        <div className="tx">
+          <h2 id={titleId}>Riwayat Perubahan</h2>
+          <p className="sub">{bookName}</p>
         </div>
+        <button type="button" className="rg-ib" onClick={onClose} aria-label="Tutup">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
 
-        {/* Header */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 10,
-          padding: '12px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0,
-        }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-            background: 'var(--warning-subtle)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <History size={18} style={{ color: 'var(--warning)' }} />
+      <div className="rg-scr rg-mb">
+        {/* Loading */}
+        {status === 'loading' && (
+          <p className="sub" style={{ margin: 0, padding: '24px 0', textAlign: 'center' }}>Memuat riwayat…</p>
+        )}
+
+        {/* Empty */}
+        {status === 'ready' && entries.length === 0 && (
+          <div className="rg-em" style={{ border: 0, padding: '28px 12px' }}>
+            <div className="ic"><Clock size={28} aria-hidden="true" /></div>
+            <b>Belum ada riwayat</b>
+            <p>Perubahan data akan tercatat di sini setelah mengedit sel.</p>
           </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
-              Riwayat Perubahan
-            </p>
-            <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>
-              {bookName}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            style={{
-              width: 32, height: 32, borderRadius: 8,
-              background: 'transparent', border: '1px solid var(--border)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--text-muted)', cursor: 'pointer',
-              transition: 'background var(--transition-fast)',
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-          >
-            <X size={16} />
-          </button>
-        </div>
+        )}
 
-        {/* Content */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '8px 0 32px' }}>
+        {/* Entries per hari */}
+        {status === 'ready' && groups.map(([day, dayEntries]) => (
+          <section key={day} aria-label={day}>
+            <h3 className="rg-hd">{day}</h3>
 
-          {/* Loading */}
-          {status === 'loading' && (
-            <div style={{ padding: '32px 16px', textAlign: 'center' }}>
-              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Memuat riwayat…</p>
-            </div>
-          )}
-
-          {/* Empty */}
-          {status === 'ready' && entries.length === 0 && (
-            <div style={{
-              padding: '40px 16px', textAlign: 'center',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
-            }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: 12,
-                background: 'rgba(245,158,11,0.10)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <Clock size={22} style={{ color: 'var(--warning)' }} />
-              </div>
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
-                Belum ada riwayat
-              </p>
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                Perubahan data akan tercatat di sini setelah mengedit sel.
-              </p>
-            </div>
-          )}
-
-          {/* Entries per hari */}
-          {status === 'ready' && groups.map(([day, dayEntries]) => (
-            <div key={day}>
-              {/* Day header */}
-              <div style={{
-                padding: '10px 16px 4px',
-                fontSize: 10, fontWeight: 700, color: 'var(--text-muted)',
-                textTransform: 'uppercase', letterSpacing: '0.06em',
-                position: 'sticky', top: 0,
-                background: 'var(--bg-card)',
-              }}>
-                {day}
-              </div>
-
-              {dayEntries.map((e, idx) => {
-                const shifted = isRowShifted(e, rows)
-                return (
-                <div
-                  key={`${e._pushKey}-${idx}`}
-                  style={{
-                    margin: '0 12px 6px',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: 'var(--bg-elevated)',
-                    border: shifted ? '1px solid var(--warning)' : '1px solid var(--border)',
-                  }}
-                >
-                  {/* Top: kolom + waktu */}
-                  <div style={{
-                    display: 'flex', alignItems: 'center',
-                    justifyContent: 'space-between', marginBottom: 6, gap: 8,
-                  }}>
-                    <span style={{
-                      fontSize: 11, fontWeight: 700, color: 'var(--accent)',
-                      background: 'var(--accent-subtle)',
-                      padding: '2px 7px', borderRadius: 5, flexShrink: 0,
-                      maxWidth: '60%', overflow: 'hidden',
-                      textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>
-                      {e.colLabel || e.key}
-                    </span>
-                    <span style={{ fontSize: 10, color: 'var(--text-muted)', flexShrink: 0 }}>
-                      {formatRelative(e.ts)}
-                    </span>
+            {dayEntries.map((e, idx) => {
+              const shifted = isRowShifted(e, rows)
+              return (
+                <div key={`${e._pushKey}-${idx}`} className={`rg-hi${shifted ? ' shift' : ''}`}>
+                  <div className="r1">
+                    <span className="col">{e.colLabel || e.key}</span>
+                    <time>{formatRelative(e.ts)}</time>
                   </div>
 
-                  {/* Nilai baru */}
-                  <div style={{
-                    padding: '5px 8px', borderRadius: 6,
-                    background: 'rgba(16,185,129,0.08)',
-                    border: '1px solid rgba(16,185,129,0.15)',
-                    marginBottom: 6,
-                  }}>
-                    <span style={{
-                      fontSize: 12, color: 'var(--success)',
-                      fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
-                      wordBreak: 'break-all',
-                    }}>
-                      {truncate(e.newVal)}
-                    </span>
-                  </div>
+                  <div className="val">{truncate(e.newVal)}</div>
 
-                  {/* Footer: baris + user */}
-                  <div style={{
-                    display: 'flex', alignItems: 'center',
-                    justifyContent: 'space-between', gap: 8,
-                  }}>
-                    <span style={{
-                      fontSize: 10, color: shifted ? 'var(--warning)' : 'var(--text-muted)',
-                      display: 'flex', alignItems: 'center', gap: 4,
-                    }}>
-                      {shifted && <AlertTriangle size={11} />}
+                  <div className="r3">
+                    <span className={shifted ? 'warn' : undefined}>
+                      {shifted && <AlertTriangle size={14} aria-hidden="true" />}
                       Baris ke-{e.ri + 1}{shifted ? ' (posisi bergeser)' : ''}
                     </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <div style={{
-                        width: 16, height: 16, borderRadius: '50%',
-                        background: userColor(e.user),
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 7, fontWeight: 700, color: '#fff', flexShrink: 0,
-                      }}>
+                    <span className="who">
+                      <span className="rg-hav" style={{ background: userColor(e.user) }} aria-hidden="true">
                         {initials(e.user)}
-                      </div>
-                      <span style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        {e.user}
                       </span>
-                    </div>
+                      <span>{e.user}</span>
+                    </span>
                   </div>
+
                   {shifted && (
-                    <p style={{
-                      margin: '6px 0 0', fontSize: 10, color: 'var(--text-muted)',
-                      lineHeight: 1.5, fontStyle: 'italic',
-                    }}>
+                    <p className="shn">
                       Baris ini sudah bergeser posisi karena ada baris lain yang dihapus setelah perubahan ini dicatat — nomor baris di atas mungkin tidak lagi akurat.
                     </p>
                   )}
                 </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
+              )
+            })}
+          </section>
+        ))}
       </div>
-    </>
+    </ModalShell>
   )
 }

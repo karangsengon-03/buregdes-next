@@ -132,7 +132,7 @@ export function exportExcel({ book, rows, desaInfo, year }: ExportOptions): void
   const desaNama = desaInfo.desa
     ? desaInfo.desa.replace(/\s+/g, '_').toLowerCase()
     : 'desa'
-  const fileName = `BuRegDes_${desaNama}_${book.kode.replace(/\./g, '')}_TA${year}.xlsx`
+  const fileName = `Registra_${desaNama}_${book.kode.replace(/\./g, '')}_TA${year}.xlsx`
 
   // ── Download ─────────────────────────────────
   XLSX.writeFile(wb, fileName)
@@ -226,7 +226,7 @@ export function exportAllBooks({ allRows, books, desaInfo, year }: ExportAllOpti
   const desaNama = desaInfo.desa
     ? desaInfo.desa.replace(/\s+/g, '_').toLowerCase()
     : 'desa'
-  const fileName = `BuRegDes_${desaNama}_SemuaBuku_TA${year}.xlsx`
+  const fileName = `Registra_${desaNama}_SemuaBuku_TA${year}.xlsx`
 
   XLSX.writeFile(wb, fileName)
 }

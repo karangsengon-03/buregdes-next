@@ -1,4 +1,4 @@
-// BuRegDes Next — Service Worker
+// Registra Desa — Service Worker
 // Strategy: Network First — selalu ambil dari network, tanpa cache delay
 // Update: skipWaiting + clientsClaim untuk instant update tanpa hard refresh
 //
@@ -16,7 +16,11 @@
 // kembali), alih-alih memaksakan render halaman aplikasi normal yang
 // mengasumsikan ada koneksi ke Firebase.
 
-const CACHE_NAME = 'buregdes-v20'
+// Redesain Fase 2 (rebrand): CACHE_NAME dinaikkan 'buregdes-v20' → 'registra-v21'.
+// Handler 'activate' di bawah menghapus semua cache selain CACHE_NAME, jadi
+// cache lama 'buregdes-v20' otomatis terhapus di perangkat yang sudah
+// memasang aplikasi. Strategi cache (Network First) TIDAK berubah.
+const CACHE_NAME = 'registra-v21'
 const OFFLINE_FALLBACK = '/offline.html'
 
 self.addEventListener('install', (event) => {
