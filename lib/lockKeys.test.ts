@@ -36,3 +36,16 @@ describe('lockKeys', () => {
     expect(uids.map(u => !!locked[lockKey('A1', u)])).toEqual([false, true])
   })
 })
+
+import { planLockAll } from './lockAll'
+
+describe('planLockAll', () => {
+  it('mengunci semua baris ber-rowUid di semua buku & membuang kunci lama berbasis posisi', () => {
+    const { updates, result } = planLockAll(
+      { A1: [{ rowUid: 'ra' }, { rowUid: 'rb' }], A2: [{ rowUid: 'rc' }, {}] },
+      { A1__0: true, A1__rz: true, A3__5: true },
+    )
+    expect(updates).toEqual({ A1__ra: true, A1__rb: true, A2__rc: true, A1__0: null, A3__5: null })
+    expect(result).toEqual({ locked: 3, perBook: { A1: 2, A2: 1 }, legacyRemoved: 2 })
+  })
+})

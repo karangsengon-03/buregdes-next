@@ -16,10 +16,12 @@ import { useState, useCallback } from 'react'
 import {
   MapPin, CheckCircle2, AlertTriangle,
   Info, Building2, Save, Calendar,
-  ShieldCheck, KeyRound} from 'lucide-react'
+  ShieldCheck, KeyRound, Lock} from 'lucide-react'
 import { useSettings, APP_VERSION, APP_NAME, APP_DESC } from '@/hooks/useSettings'
 import { useLock } from '@/hooks/useLock'
 import { LockModal } from '@/components/ui/LockModal'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { lockAllRows } from '@/lib/lockAll'
 import type { LockModalMode } from '@/components/ui/LockModal'
 import { createLogger } from '@/lib/logger'
 
@@ -45,6 +47,21 @@ export default function SettingsPage() {
   const {
     hasPin, hasMasterHash, isGlobalLocked,
     setPin, unlock, verifyMaster, setMasterHash} = useLock(activeYear)
+
+  const [lockAllOpen, setLockAllOpen] = useState(false)
+  const [lockingAll,  setLockingAll]  = useState(false)
+
+  const handleLockAll = useCallback(async () => {
+    setLockingAll(true)
+    try {
+      const res = await lockAllRows(activeYear)
+      showToast({ message: `${res.locked} baris di semua buku TA ${activeYear} dikunci`, variant: 'success' })
+      setLockAllOpen(false)
+    } catch (err) {
+      log.error('Gagal mengunci semua baris', err)
+      showToast({ message: 'Gagal mengunci semua baris — coba lagi', variant: 'error' })
+    } finally { setLockingAll(false) }
+  }, [activeYear, showToast])
 
   const [lockOpen, setLockOpen] = useState(false)
   const [lockMode, setLockMode] = useState<LockModalMode>('set')
@@ -340,6 +357,28 @@ export default function SettingsPage() {
               {hasPin ? 'Ganti PIN' : 'Set PIN'}
             </button>
           </div>
+          {/* Kunci semua baris */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
+            <div>
+              <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 2px' }}>
+                Kunci Semua Baris
+              </p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
+                Mengunci setiap baris di semua buku (A.1–A.6) untuk TA {activeYear} sekaligus
+              </p>
+            </div>
+            <button
+              onClick={() => setLockAllOpen(true)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '8px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+                border: '1px solid var(--border)', background: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)', cursor: 'pointer', flexShrink: 0}}
+            >
+              <Lock size={13} />
+              Kunci semua
+            </button>
+          </div>
           {/* Master password */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 0' }}>
             <div>
@@ -412,6 +451,11 @@ export default function SettingsPage() {
       </div>
 
       {/* LockModal — Session 9 */}
+      <ConfirmDialog
+        open={lockAllOpen} title="Kunci Semua Baris"
+        message={`Semua baris di buku A.1–A.6 untuk TA ${activeYear} akan dikunci. Baris yang ditambahkan setelahnya tetap terbuka. Kunci tiap baris bisa dibuka satu per satu.`}
+        confirmLabel="Kunci semua" onConfirm={handleLockAll} onCancel={() => setLockAllOpen(false)} loading={lockingAll}
+      />
       <LockModal
         open={lockOpen}
         mode={lockMode}

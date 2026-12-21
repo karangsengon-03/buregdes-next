@@ -9,7 +9,7 @@
 // pola EntryCard/CardEditModal yang sudah diekstrak sebelumnya.
 // ─────────────────────────────────────────────
 
-import { History, Lock, Unlock, LayoutList, LayoutGrid } from 'lucide-react'
+import { History, Lock, Unlock, LayoutList, LayoutGrid, ListPlus } from 'lucide-react'
 import type { ViewMode } from '@/types'
 import { ActionBtn } from './ActionBtn'
 
@@ -17,6 +17,8 @@ interface SubHeaderProps {
   viewMode:        ViewMode
   onSetViewMode:   (mode: ViewMode) => void
   onOpenHistory:   () => void
+  /** Buka dialog tambah baris sub-nomor (200a, 200b, …). Tidak diberikan → tombol tidak tampil. */
+  onAddSubRow?:    () => void
   hasHistoryEntries: boolean
   /** null berarti tombol kunci disembunyikan sepenuhnya (A5/A6 tidak punya global lock). */
   lockButton: {
@@ -31,7 +33,7 @@ interface SubHeaderProps {
 }
 
 export function SubHeader({
-  viewMode, onSetViewMode, onOpenHistory, hasHistoryEntries,
+  viewMode, onSetViewMode, onOpenHistory, onAddSubRow, hasHistoryEntries,
   lockButton, isFiltering, filteredCount, totalCount,
 }: SubHeaderProps) {
   return (
@@ -54,6 +56,12 @@ export function SubHeader({
         <ActionBtn onClick={onOpenHistory} title="Riwayat Edit" active={hasHistoryEntries} activeColor="var(--warning)" activeBg="rgba(245,158,11,0.08)">
           <History size={16} />
         </ActionBtn>
+
+        {onAddSubRow && (
+          <ActionBtn onClick={onAddSubRow} title="Tambah baris sub-nomor (a, b, c …)">
+            <ListPlus size={16} />
+          </ActionBtn>
+        )}
 
         {lockButton && (
           <>

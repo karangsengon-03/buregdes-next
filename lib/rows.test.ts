@@ -45,3 +45,75 @@ describe('rows', () => {
     expect(parseRows(null)).toEqual([])
   })
 })
+
+import { parseNo, compareNo, suffixOf, suffixIndex, nextSubLabel, insertSubRow, nextMainNo } from './rows'
+
+describe('sub-nomor (200a, 200b, …)', () => {
+  it('parseNo / suffixOf / suffixIndex', () => {
+    expect(parseNo('200a')).toEqual({ base: 200, suffix: 'a' })
+    expect(parseNo(7)).toEqual({ base: 7, suffix: '' })
+    expect(parseNo('x').base).toBe(Infinity)
+    expect(suffixOf(1)).toBe('a'); expect(suffixOf(26)).toBe('z'); expect(suffixOf(27)).toBe('aa')
+    expect(suffixIndex('aa')).toBe(27)
+  })
+
+  it('urutan: 200 < 200a < 200b < 201', () => {
+    const rows = parseRows({ '0': { no: '201' }, '1': { no: '200b' }, '2': { no: '200' }, '3': { no: '200a' } })
+    expect(rows.map(r => r.no)).toEqual(['200', '200a', '200b', '201'])
+    expect(compareNo('9', '10')).toBeLessThan(0)
+  })
+
+  it('nextSubLabel: a pertama, lalu b; error bila nomor tidak ada', () => {
+    expect(nextSubLabel([{ no: '200' }], 200)).toEqual({ label: '200a' })
+    expect(nextSubLabel([{ no: '200' }, { no: '200a' }], 200)).toEqual({ label: '200b' })
+    expect(nextSubLabel([{ no: '1' }], 200)).toEqual({ error: 'not-found' })
+    expect(nextSubLabel([{ no: '5a' }], 5)).toEqual({ error: 'not-found' }) // tanpa baris utama
+  })
+
+  it('insertSubRow menyisipkan setelah kelompok & tidak mengubah label lain', () => {
+    const cur = {
+      '0': { no: '199', rowUid: 'r1' },
+      '1': { no: '200', rowUid: 'r2' },
+      '2': { no: '201', rowUid: 'r3' },
+    }
+    const res = insertSubRow(cur, 200, { rowUid: 'rnew' })
+    if ('error' in res) throw new Error('unexpected')
+    expect(res.label).toBe('200a')
+    expect(Object.values(res.next).map(r => r.no)).toEqual(['199', '200', '200a', '201'])
+    const res2 = insertSubRow(res.next, 200, { rowUid: 'rnew2' })
+    if ('error' in res2) throw new Error('unexpected')
+    expect(Object.values(res2.next).map(r => r.no)).toEqual(['199', '200', '200a', '200b', '201'])
+    expect(Object.keys(res2.next)).toEqual(['0', '1', '2', '3', '4'])
+    expect('error' in insertSubRow(cur, 999, {})).toBe(true)
+  })
+
+  it('compactRows: sub-nomor ikut nomor utama yang baru', () => {
+    const cur = {
+      '0': { no: '1', rowUid: 'a' },
+      '1': { no: '2', rowUid: 'b' },
+      '2': { no: '2a', rowUid: 'c' },
+      '3': { no: '3', rowUid: 'd' },
+    }
+    const out = compactRows(cur, '0')
+    expect(Object.values(out).map(r => r.no)).toEqual(['1', '1a', '2'])
+    expect(Object.values(out).map(r => r.rowUid)).toEqual(['b', 'c', 'd'])
+  })
+
+  it('compactRows: hapus baris utama → sub-nomor pertama naik jadi baris utama', () => {
+    const cur = {
+      '0': { no: '1', rowUid: 'a' },
+      '1': { no: '2', rowUid: 'b' },
+      '2': { no: '2a', rowUid: 'c' },
+      '3': { no: '2b', rowUid: 'd' },
+      '4': { no: '3', rowUid: 'e' },
+    }
+    const out = compactRows(cur, '1')
+    expect(Object.values(out).map(r => r.no)).toEqual(['1', '2', '2a', '3'])
+    expect(Object.values(out).map(r => r.rowUid)).toEqual(['a', 'c', 'd', 'e'])
+  })
+
+  it('nextMainNo memakai angka utama terbesar (bukan jumlah baris)', () => {
+    expect(nextMainNo({ '0': { no: '1' }, '1': { no: '1a' }, '2': { no: '2' } })).toBe(3)
+    expect(nextMainNo({})).toBe(1)
+  })
+})

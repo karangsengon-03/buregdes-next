@@ -122,11 +122,16 @@ export function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch,
   // Warna teks: kosong (muted), mono (amber terang), data biasa (amber)
   const textColor = isEmpty ? 'var(--text-muted)' : colType === 'mono' ? DATA_MONO : DATA_COLOR
 
+  // Kolom nomor (ro): rata tengah, padding sempit, TIDAK dipotong "…" —
+  // sebelumnya "200" di HP terpotong jadi "2…" karena lebar kolom 52px.
+  const isNoCol = colKey === 'no' && readOnly
+
   return (
     <td
       onClick={startEdit}
       style={{
-        padding: '11px 12px', fontSize: 14,
+        padding: isNoCol ? '11px 4px' : '11px 12px', fontSize: 14,
+        textAlign: isNoCol ? 'center' : undefined,
         color: textColor,
         cursor: readOnly ? 'default' : 'pointer',
         transition: 'background var(--transition-fast)',
@@ -135,8 +140,8 @@ export function EditableCell({ value, colKey, colType, rowId, readOnly, isMatch,
         background: isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent',
         borderRight: '1px solid var(--border)',
         overflow: 'hidden',
-        textOverflow: ellipsis ? 'ellipsis' : 'clip',
-        whiteSpace: ellipsis ? 'nowrap' : 'normal',
+        textOverflow: isNoCol ? 'clip' : ellipsis ? 'ellipsis' : 'clip',
+        whiteSpace: isNoCol ? 'nowrap' : ellipsis ? 'nowrap' : 'normal',
       }}
       onMouseEnter={e => { if (!readOnly) e.currentTarget.style.background = 'var(--bg-elevated)' }}
       onMouseLeave={e => { e.currentTarget.style.background = isMatch && !isEmpty ? 'rgba(59,130,246,0.06)' : 'transparent' }}

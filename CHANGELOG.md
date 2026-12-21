@@ -3,6 +3,21 @@
 Skema versi: [Semantic Versioning](https://semver.org/lang/id/). Sumber kebenaran
 nomor versi = `package.json`.
 
+### v1.4.0 — 2026-12 — Nomor terbaca di HP, kunci semua baris, sub-nomor (a, b, c)
+
+- **Kolom No terpotong di HP** ("200" tampil "2…"): lebar kolom 52px terlalu sempit untuk
+  3 digit (butuh ±53px). Kolom No kini 76px, rata tengah, padding sempit, dan tidak pernah
+  dipotong "…" — cukup untuk "1000aa".
+- **Kunci Semua Baris** (Pengaturan → Keamanan): mengunci setiap baris di semua buku A.1–A.6
+  untuk tahun aktif dalam satu operasi atomik; baris lama tanpa `rowUid` diberi `rowUid`
+  dulu; kunci lama berbasis posisi dibersihkan. Tidak perlu mengunci satu per satu.
+- **Sub-nomor (200a, 200b, …)**: tombol "Tambah baris sub-nomor" di toolbar buku → isi nomor
+  (mis. 200) → baris `200a` disisipkan tepat di bawah kelompok nomor 200; berikutnya `200b`,
+  dst. (a–z). Label baris lain tidak berubah. Menghapus baris tetap menomori ulang: sub-nomor
+  ikut nomor utamanya (hapus No. 1 → `2`/`2a` menjadi `1`/`1a`); bila baris utama dihapus,
+  sub-nomor pertama naik menjadi baris utama. Urutan: 200 < 200a < 200b < 201.
+  Baris biasa berikutnya memakai angka utama terbesar + 1 (bukan jumlah baris).
+
 ### v1.3.0 — 2026-12 — Audit menyeluruh: integritas data, riwayat, keamanan dependensi, PWA
 
 **Integritas data & kunci**

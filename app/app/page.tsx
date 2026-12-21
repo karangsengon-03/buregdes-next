@@ -29,6 +29,7 @@ import { useLock }           from '@/hooks/useLock'
 import { ConfirmDialog }     from '@/components/ui/ConfirmDialog'
 import { ExportModal }       from '@/components/ui/ExportModal'
 import { PrintModal }        from '@/components/ui/PrintModal'
+import { SubRowDialog }      from '@/components/ui/SubRowDialog'
 import { HistoryDrawer }     from '@/components/ui/HistoryDrawer'
 import { LockModal }         from '@/components/ui/LockModal'
 import type { BookRow } from '@/types'
@@ -53,7 +54,7 @@ export default function AppPage() {
     activeBook, activeYear, showToast, searchQuery, setSearchQuery,
     setSearchCounts, requestedModal, clearRequestedModal,
   } = useApp()
-  const { rows, status, error, addRow, updateCell, deleteRow } = useBookData(activeBook.id, activeYear)
+  const { rows, status, error, addRow, addSubRow, updateCell, deleteRow } = useBookData(activeBook.id, activeYear)
   const { query, filteredResults, totalRows, isFiltering, highlightText } = useSearch(rows, activeBook.cols, searchQuery, setSearchQuery)
 
   // Fase audit 2026-08: sambungkan hasil pencarian ke AppContext agar
@@ -93,6 +94,8 @@ export default function AppPage() {
   const [lockMode,      setLockMode]      = useState<LockModalMode>('set')
   const [cardEditRow,   setCardEditRow]   = useState<BookRow | null>(null)
   const [rowHistTarget, setRowHistTarget] = useState<BookRow | null>(null)
+  const [subRowOpen,    setSubRowOpen]    = useState(false)
+  const [addingSub,     setAddingSub]     = useState(false)
   const [restoreTarget, setRestoreTarget] = useState<AuditEntry | null>(null)
   const [restoring,     setRestoring]     = useState(false)
 
@@ -183,6 +186,25 @@ export default function AppPage() {
   }, [addRow, showToast, logAction, activeBook.id, activeYear])
 
   // Melempar error bila gagal (CardEditModal mengandalkan ini untuk menandai field gagal).
+  // Tambah baris sub-nomor (mis. 200a) di bawah nomor yang dipilih pengguna
+  const handleAddSubRow = useCallback(async (base: number) => {
+    setAddingSub(true)
+    try {
+      const res = await addSubRow(base)
+      showToast(res.result === 'pending'
+        ? { message: PENDING_MSG, variant: 'warning', duration: 5000 }
+        : { message: `Baris ${res.no} ditambahkan`, variant: 'success', duration: 1500 })
+      logAction({
+        action: 'add', bookId: activeBook.id, year: activeYear,
+        rowUid: res.rowUid, rowNo: res.no,
+      }).catch(err => log.error('Gagal mencatat riwayat tambah sub-nomor', err))
+      setSubRowOpen(false)
+    } catch (err) {
+      log.error('Gagal menambah baris sub-nomor', err)
+      showToast({ message: err instanceof Error ? err.message : 'Gagal menambah baris', variant: 'error' })
+    } finally { setAddingSub(false) }
+  }, [addSubRow, showToast, logAction, activeBook.id, activeYear])
+
   const handleUpdateCell = useCallback(async (rowId: string, field: string, value: string | number) => {
     const ri  = rows.findIndex(r => r._id === rowId)
     const row = ri >= 0 ? rows[ri] : undefined
@@ -315,6 +337,9 @@ export default function AppPage() {
         message={`Pulihkan baris No. ${restoreTarget?.rowNo ?? ''} sebagai baris baru di akhir buku?`}
         confirmLabel="Pulihkan" onConfirm={handleRestoreConfirm} onCancel={() => setRestoreTarget(null)} loading={restoring}
       />
+      {subRowOpen && (
+        <SubRowDialog open rows={rows} loading={addingSub} onSubmit={handleAddSubRow} onClose={() => setSubRowOpen(false)} />
+      )}
       <ExportModal open={exportVisible} book={activeBook} rows={rows} year={activeYear} onClose={closeExport} onRestored={handleBackupRestored} />
       <PrintModal open={printVisible} book={activeBook} rows={rows} filtered={filteredRows} year={activeYear} isFiltering={isFiltering} onClose={closePrint} />
       <HistoryDrawer
@@ -357,6 +382,7 @@ export default function AppPage() {
       viewMode={viewMode}
       onSetViewMode={handleSetViewMode}
       onOpenHistory={() => { setRowHistTarget(null); setHistOpen(true) }}
+      onAddSubRow={status === 'ready' && rows.length > 0 ? () => setSubRowOpen(true) : undefined}
       hasHistoryEntries={histEntries.length > 0}
       lockButton={lockButtonProps}
       isFiltering={isFiltering}

@@ -26,7 +26,7 @@ import { ref, onValue, runTransaction } from 'firebase/database'
 import type { BookRow } from '@/types'
 import { createLogger } from '@/lib/logger'
 import {
-  makeRowUid, parseRows, nextIndexOf, compactRows, backfillRowUids,
+  makeRowUid, parseRows, nextIndexOf, nextMainNo, compactRows, insertSubRow, backfillRowUids,
 } from '@/lib/rows'
 import { trackWrite } from '@/lib/pendingWrites'
 
@@ -43,6 +43,8 @@ interface UseBookDataReturn {
   error:      string
   /** `data` boleh membawa rowUid sendiri (dipakai pemulihan baris terhapus). */
   addRow:     (data: Omit<BookRow, 'no' | '_id'>) => Promise<AddRowResult>
+  /** Tambah baris sub-nomor (mis. 200a) di bawah nomor utama `base`. */
+  addSubRow:  (base: number) => Promise<AddRowResult>
   updateCell: (rowId: string, field: string, value: string | number, expectedRowUid?: string) => Promise<SaveResult>
   deleteRow:  (rowId: string) => Promise<SaveResult>
 }
@@ -120,7 +122,7 @@ export function useBookData(bookId: string, year: string): UseBookDataReturn {
       const outcome = await trackWrite(runTransaction(dataRef, (current) => {
         const arr: Record<string, unknown> = current && typeof current === 'object' ? { ...current } : {}
         const nextIndex = nextIndexOf(arr)
-        no = String(Object.keys(arr).length + 1)
+        no = String(nextMainNo(arr))
         return { ...arr, [nextIndex]: { ...data, no, rowUid } }
       }))
       if (outcome.status === 'pending') return { result: 'pending', rowUid, no }
@@ -131,6 +133,34 @@ export function useBookData(bookId: string, year: string): UseBookDataReturn {
       return { result: 'saved', rowUid, no }
     },
     [rtdbPath, bookId, year]
+  )
+
+  // ── Tambah baris sub-nomor (200a, 200b, …) ──
+  // Disisipkan tepat setelah baris terakhir kelompok nomor `base`; label baris
+  // lain tidak berubah. Transaksi atas seluruh array (kunci array bergeser).
+  const addSubRow = useCallback(
+    async (base: number): Promise<AddRowResult> => {
+      const dataRef = ref(db, rtdbPath)
+      const rowUid  = makeRowUid()
+      let label = ''
+      let failure: 'not-found' | 'full' | null = null
+      const outcome = await trackWrite(runTransaction(dataRef, (current) => {
+        failure = null
+        if (!current || typeof current !== 'object') { failure = 'not-found'; return undefined }
+        const res = insertSubRow(current as Record<string, Record<string, unknown>>, base, { rowUid })
+        if ('error' in res) { failure = res.error; return undefined }
+        label = res.label
+        return res.next
+      }))
+      if (outcome.status === 'pending') return { result: 'pending', rowUid, no: label }
+      if (!outcome.value.committed) {
+        if (failure === 'not-found') throw new Error(`Baris nomor ${base} tidak ditemukan.`)
+        if (failure === 'full')      throw new Error(`Nomor ${base} sudah memakai sub-nomor a–z (penuh).`)
+        throw new Error('Gagal menambah baris — coba lagi.')
+      }
+      return { result: 'saved', rowUid, no: label }
+    },
+    [rtdbPath]
   )
 
   // ── Update satu cell ───────────────────────
@@ -171,5 +201,5 @@ export function useBookData(bookId: string, year: string): UseBookDataReturn {
     [rtdbPath, bookId, year]
   )
 
-  return { rows, status, error, addRow, updateCell, deleteRow }
+  return { rows, status, error, addRow, addSubRow, updateCell, deleteRow }
 }
