@@ -1,6 +1,6 @@
 'use client'
 // BuRegDes Next — Header (UI/UX Upgrade)
-// Baris 1: Hamburger | BUKU REGISTER / Desa Karang Sengon | Offline · Presence · Tema · Cari
+// Baris 1: Hamburger | BUKU REGISTER / nama desa | Offline · Presence · Tema · Cari
 
 import { useCallback, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
@@ -8,9 +8,7 @@ import { Menu, Sun, Moon, Search, X } from 'lucide-react'
 import { useApp }       from '@/contexts/AppContext'
 import { useDesaInfo }  from '@/hooks/useDesaInfo'
 import { usePresence }  from '@/hooks/usePresence'
-import { setTheme } from '@/lib/session'
-import { db }           from '@/lib/firebase'
-import { ref, onValue } from 'firebase/database'
+import { setTheme, getDesaLabel } from '@/lib/session'
 import { Z } from '@/constants/z-index'
 import { ROUTES } from '@/constants/routes'
 
@@ -54,7 +52,7 @@ function getThemeServerSnapshot() {
 export function Header({ onMenuClick }: HeaderProps) {
   const {
     activeBook, activeYear, searchQuery, setSearchQuery,
-    filteredCount, totalCount,
+    filteredCount, totalCount, isOnline,
   } = useApp()
   const pathname   = usePathname()
   const isSettings = pathname === ROUTES.SETTINGS
@@ -62,20 +60,11 @@ export function Header({ onMenuClick }: HeaderProps) {
   const { onlineUsers, myUid } = usePresence()
 
   const isDark = useSyncExternalStore(subscribeThemeAttr, getThemeSnapshot, getThemeServerSnapshot)
-  const [isOnline,     setIsOnline]     = useState(true)
   // Search dikelola via AppContext — page.tsx yang filter data
   const clearQuery = () => setSearchQuery('')
   const [presenceOpen, setPresenceOpen] = useState(false)
   const [searchOpen,   setSearchOpen]   = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    const connRef = ref(db, '.info/connected')
-    const unsub = onValue(connRef, snap => {
-      setIsOnline(snap.val() === true)
-    })
-    return () => unsub()
-  }, [])
 
   const toggleTheme = useCallback(() => {
     const next = isDark ? 'light' : 'dark'
@@ -89,10 +78,12 @@ export function Header({ onMenuClick }: HeaderProps) {
     if (searchOpen) setTimeout(() => searchRef.current?.focus(), 50)
   }, [searchOpen])
 
-  // Nama desa dari RTDB, fallback default
-  const namaDesa = desaInfo.desa
-    ? (desaInfo.desa.toLowerCase().startsWith('desa ') ? desaInfo.desa : `Desa ${desaInfo.desa}`)
-    : 'Desa Karang Sengon'
+  // Nama desa dari RTDB; fallback ke cache/env (lib/session.ts), lalu teks netral.
+  const [desaFallback] = useState(() => getDesaLabel().desa)
+  const rawDesa  = desaInfo.desa || desaFallback
+  const namaDesa = rawDesa
+    ? (rawDesa.toLowerCase().startsWith('desa ') ? rawDesa : `Desa ${rawDesa}`)
+    : 'Buku Register Desa'
 
   return (
     <header className="will-animate" style={{

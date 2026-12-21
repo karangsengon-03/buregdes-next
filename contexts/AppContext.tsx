@@ -29,8 +29,30 @@ import {
 } from 'react'
 import { db } from '@/lib/firebase'
 import { ref, onValue } from 'firebase/database'
-import { BOOKS, DEFAULT_YEAR } from '@/constants/books'
+import { BOOKS, DEFAULT_YEAR, YEARS } from '@/constants/books'
 import type { BookDef, ToastMessage } from '@/types'
+import { getPendingWrites } from '@/lib/pendingWrites'
+
+/** Modal yang bisa diminta dari mana saja (mis. Sidebar) dan dibuka oleh halaman /app. */
+export type RequestedModal = 'print' | 'export'
+
+const LS_YEAR = 'brYear'
+const LS_BOOK = 'brBook'
+
+function readStoredYear(): string {
+  if (typeof window === 'undefined') return DEFAULT_YEAR
+  try {
+    const y = localStorage.getItem(LS_YEAR)
+    return y && YEARS.includes(y) ? y : DEFAULT_YEAR
+  } catch { return DEFAULT_YEAR }
+}
+function readStoredBook(): BookDef {
+  if (typeof window === 'undefined') return BOOKS[0]
+  try {
+    const id = localStorage.getItem(LS_BOOK)
+    return BOOKS.find(b => b.id === id) ?? BOOKS[0]
+  } catch { return BOOKS[0] }
+}
 
 interface AppContextValue {
   activeBook: BookDef
@@ -49,13 +71,34 @@ interface AppContextValue {
   filteredCount: number
   totalCount: number
   setSearchCounts: (filtered: number, total: number) => void
+  /** Minta halaman /app membuka modal (menggantikan CustomEvent window yang tidak punya pendengar di halaman lain). */
+  requestedModal: RequestedModal | null
+  requestModal: (m: RequestedModal) => void
+  clearRequestedModal: () => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [activeBook, setActiveBook] = useState<BookDef>(BOOKS[0])
-  const [activeYear, setActiveYear] = useState<string>(DEFAULT_YEAR)
+  // Tahun & buku aktif dipertahankan di localStorage supaya tidak kembali ke
+  // tahun kalender saat dimuat ulang (dan tidak "pindah tahun" otomatis tiap 1 Januari).
+  // Konten yang bergantung pada nilai ini baru dirender setelah AppShell lolos
+  // autentikasi (sebelumnya hanya spinner, sama di server & klien), jadi
+  // membaca localStorage di initializer tidak menyebabkan mismatch hidrasi.
+  const [activeBook, setActiveBookState] = useState<BookDef>(readStoredBook)
+  const [activeYear, setActiveYearState] = useState<string>(readStoredYear)
+  const [requestedModal, setRequestedModal] = useState<RequestedModal | null>(null)
+
+  const setActiveBook = useCallback((book: BookDef) => {
+    setActiveBookState(book)
+    try { localStorage.setItem(LS_BOOK, book.id) } catch { /* mode privat/penuh — abaikan */ }
+  }, [])
+  const setActiveYear = useCallback((year: string) => {
+    setActiveYearState(year)
+    try { localStorage.setItem(LS_YEAR, year) } catch { /* abaikan */ }
+  }, [])
+  const requestModal = useCallback((m: RequestedModal) => setRequestedModal(m), [])
+  const clearRequestedModal = useCallback(() => setRequestedModal(null), [])
   const [isOnline, setIsOnline]     = useState(true)
   const [toastQueue, setToastQueue] = useState<ToastMessage[]>([])
   const [searchQuery, setSearchQuery] = useState<string>('')
@@ -70,6 +113,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setIsOnline(snap.val() === true)
     })
     return () => unsub()
+  }, [])
+
+  // Peringatkan bila halaman ditutup saat masih ada tulis RTDB yang belum diakui server
+  // (mis. offline). RTDB web tidak menyimpan antrean tulis ke disk.
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (getPendingWrites() > 0) { e.preventDefault(); e.returnValue = '' }
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
   }, [])
 
   // Saat elemen pertama antrean berubah (toast baru tampil / toast
@@ -110,6 +163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toastQueue, showToast, dismissToast,
       searchQuery, setSearchQuery,
       filteredCount, totalCount, setSearchCounts,
+      requestedModal, requestModal, clearRequestedModal,
     }}>
       {children}
     </AppContext.Provider>

@@ -19,12 +19,12 @@
 // menerima data lewat props.
 // ─────────────────────────────────────────────
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { Plus, BookOpen, WifiOff, RefreshCw, SearchX } from 'lucide-react'
 import { useApp }            from '@/contexts/AppContext'
 import { useBookData }       from '@/hooks/useBookData'
 import { useSearch }         from '@/hooks/useSearch'
-import { useHistory }        from '@/hooks/useHistory'
+import { useHistory, useRowHistory } from '@/hooks/useHistory'
 import { useLock }           from '@/hooks/useLock'
 import { ConfirmDialog }     from '@/components/ui/ConfirmDialog'
 import { ExportModal }       from '@/components/ui/ExportModal'
@@ -34,6 +34,8 @@ import { LockModal }         from '@/components/ui/LockModal'
 import type { BookRow } from '@/types'
 import type { ViewMode } from '@/types'
 import type { LockModalMode } from '@/components/ui/LockModal'
+import type { AuditEntry } from '@/lib/audit'
+import type { RestoreResult } from '@/lib/backupRestore'
 import { createLogger } from '@/lib/logger'
 
 import { SkeletonRow }   from './_components/SkeletonRow'
@@ -49,7 +51,7 @@ const log = createLogger('AppPage')
 export default function AppPage() {
   const {
     activeBook, activeYear, showToast, searchQuery, setSearchQuery,
-    setSearchCounts,
+    setSearchCounts, requestedModal, clearRequestedModal,
   } = useApp()
   const { rows, status, error, addRow, updateCell, deleteRow } = useBookData(activeBook.id, activeYear)
   const { query, filteredResults, totalRows, isFiltering, highlightText } = useSearch(rows, activeBook.cols, searchQuery, setSearchQuery)
@@ -63,8 +65,11 @@ export default function AppPage() {
     setSearchCounts(filteredResults.length, totalRows)
   }, [filteredResults.length, totalRows, setSearchCounts])
 
-  const { entries: histEntries, status: histStatus, logEdit } = useHistory(activeBook.id)
-  const { isGlobalLocked, hasPin, unlockedSession, setPin, unlock, lock, toggleRowLock, isRowLocked, verifyMaster, setMasterHash } = useLock(activeYear)
+  const { entries: histEntries, legacyEntries, status: histStatus, logAction } = useHistory(activeBook.id, activeYear)
+  const {
+    isGlobalLocked, hasPin, unlockedSession, setPin, unlock, lock,
+    toggleRowLock, isRowLocked, migrateLegacyLocks, verifyMaster, setMasterHash,
+  } = useLock(activeYear)
 
   // Poin 1 & 3: tombol tambah baris tidak pernah dipengaruhi global lock
   // A5/A6 tidak punya global lock → selalu true
@@ -83,13 +88,27 @@ export default function AppPage() {
 
   const [confirmDelete, setConfirmDelete] = useState<BookRow | null>(null)
   const [deleting,      setDeleting]      = useState(false)
-  const [exportOpen,    setExportOpen]    = useState(false)
-  const [printOpen,     setPrintOpen]     = useState(false)
   const [histOpen,      setHistOpen]      = useState(false)
   const [lockOpen,      setLockOpen]      = useState(false)
   const [lockMode,      setLockMode]      = useState<LockModalMode>('set')
   const [cardEditRow,   setCardEditRow]   = useState<BookRow | null>(null)
   const [rowHistTarget, setRowHistTarget] = useState<BookRow | null>(null)
+  const [restoreTarget, setRestoreTarget] = useState<AuditEntry | null>(null)
+  const [restoring,     setRestoring]     = useState(false)
+
+  // Riwayat per-baris (berdasar rowUid, dibaca dari auditRow/…) — hanya
+  // berlangganan saat laci riwayat dibuka untuk satu baris.
+  const rowHist = useRowHistory(
+    activeBook.id, activeYear, histOpen ? rowHistTarget?.rowUid : null, legacyEntries,
+  )
+
+  // Migrasi sekali jalan: kunci baris lama (berbasis posisi) → rowUid.
+  // Baru dijalankan setelah SEMUA baris punya rowUid (backfill di useBookData).
+  const rowsReadyForLockMigration = status === 'ready' && rows.length > 0 && rows.every(r => !!r.rowUid)
+  useEffect(() => {
+    if (!rowsReadyForLockMigration) return
+    migrateLegacyLocks(activeBook.id, rows).catch(err => log.error('Gagal migrasi kunci baris', err))
+  }, [rowsReadyForLockMigration, rows, activeBook.id, migrateLegacyLocks])
 
   // Fase audit 2026-08: sebelumnya kondisi 'relock' memanggil lock()
   // langsung di dalam JSX return lewat IIFE — pola tidak lazim yang
@@ -121,74 +140,208 @@ export default function AppPage() {
     setLockOpen(true)
   }, [hasPin, isGlobalLocked])
 
-  // ── Custom event: sidebar buka modal dengan data lengkap ──
-  useEffect(() => {
-    const onPrint  = () => setPrintOpen(true)
-    const onExport = () => setExportOpen(true)
-    window.addEventListener('buregdes:openPrint',  onPrint)
-    window.addEventListener('buregdes:openExport', onExport)
-    return () => {
-      window.removeEventListener('buregdes:openPrint',  onPrint)
-      window.removeEventListener('buregdes:openExport', onExport)
-    }
-  }, [])
+  // ── Sidebar meminta modal lewat AppContext (bukan window event) ──
+  // Dibuka secara turunan (derived) dari requestedModal; saat ditutup,
+  // permintaan dihapus supaya tidak terbuka ulang.
+  const exportVisible = requestedModal === 'export'
+  const printVisible  = requestedModal === 'print'
+  const closeExport = clearRequestedModal
+  const closePrint   = clearRequestedModal
 
-  const handleToggleRowLock = useCallback(async (ri: number) => {
+  const handleToggleRowLock = useCallback(async (row: BookRow) => {
+    if (!row.rowUid) {
+      showToast({ message: 'Baris sedang disiapkan, coba lagi sebentar', variant: 'warning' })
+      return
+    }
     try {
-      await toggleRowLock(activeBook.id, ri, activeYear)
+      await toggleRowLock(activeBook.id, row.rowUid, activeYear)
     } catch (err) {
       log.error('Gagal mengubah kunci baris', err)
       showToast({ message: 'Gagal mengubah kunci baris', variant: 'error' })
     }
   }, [toggleRowLock, activeBook.id, activeYear, showToast])
 
+  const PENDING_MSG = 'Tersimpan di perangkat, belum terkirim ke server. Jangan tutup aplikasi sampai online.'
+
   // Tambah baris kosong langsung tanpa form
   const handleAddEmptyRow = useCallback(async () => {
     try {
-      await addRow({})
-      showToast({ message: 'Baris baru ditambahkan', variant: 'success', duration: 1200 })
+      const res = await addRow({})
+      if (res.result === 'pending') {
+        showToast({ message: PENDING_MSG, variant: 'warning', duration: 5000 })
+      } else {
+        showToast({ message: 'Baris baru ditambahkan', variant: 'success', duration: 1200 })
+      }
+      logAction({
+        action: 'add', bookId: activeBook.id, year: activeYear,
+        rowUid: res.rowUid, rowNo: res.no,
+      }).catch(err => log.error('Gagal mencatat riwayat tambah baris', err))
     } catch (err) {
       log.error('Gagal menambah baris', err)
       showToast({ message: 'Gagal menambah baris', variant: 'error' })
     }
-  }, [addRow, showToast])
+  }, [addRow, showToast, logAction, activeBook.id, activeYear])
 
+  // Melempar error bila gagal (CardEditModal mengandalkan ini untuk menandai field gagal).
   const handleUpdateCell = useCallback(async (rowId: string, field: string, value: string | number) => {
-    const ri    = rows.findIndex(r => r._id === rowId)
+    const ri  = rows.findIndex(r => r._id === rowId)
+    const row = ri >= 0 ? rows[ri] : undefined
     const col   = activeBook.cols.find(c => c.k === field)
     const label = col?.l ?? field
+    if (!row) {
+      showToast({ message: 'Baris tidak ditemukan — data mungkin berubah di perangkat lain', variant: 'error' })
+      throw new Error('row-not-found')
+    }
+    // Pagar terakhir: UI sudah menonaktifkan sel terkunci, tapi jangan
+    // bergantung pada UI saja (mis. data berubah saat editor sedang terbuka).
+    if (isBookLocked || isRowLocked(activeBook.id, row.rowUid)) {
+      showToast({ message: 'Baris/buku ini sedang dikunci', variant: 'warning' })
+      throw new Error('row-locked')
+    }
+    const oldVal = row[field]
     try {
-      await updateCell(rowId, field, value)
-      showToast({ message: 'Perubahan tersimpan', variant: 'success', duration: 1500 })
-      if (ri >= 0) {
-        // rowUid (lihat useBookData) dikirim bersama supaya riwayat tetap
-        // terhubung ke baris yang benar meski baris lain dihapus setelahnya
-        logEdit({
-          bookId: activeBook.id, ri, rowUid: rows[ri]?.rowUid,
-          key: field, colLabel: label, newVal: value,
-        }).catch(err => log.error('Gagal mencatat riwayat edit dari page', err))
+      const result = await updateCell(rowId, field, value, row.rowUid)
+      if (result === 'pending') {
+        showToast({ message: PENDING_MSG, variant: 'warning', duration: 5000 })
+      } else {
+        showToast({ message: 'Perubahan tersimpan', variant: 'success', duration: 1500 })
       }
+      logAction({
+        action: 'edit', bookId: activeBook.id, year: activeYear,
+        rowUid: row.rowUid, rowNo: row.no,
+        key: field, colLabel: label,
+        oldVal: oldVal === undefined ? null : oldVal, newVal: value,
+      }).catch(err => log.error('Gagal mencatat riwayat edit dari page', err))
     } catch (err) {
       log.error('Gagal menyimpan perubahan cell', { rowId, field, err })
-      showToast({ message: 'Gagal menyimpan perubahan', variant: 'error' })
+      showToast({
+        message: err instanceof Error && err.message.startsWith('Baris sudah berubah')
+          ? err.message : 'Gagal menyimpan perubahan',
+        variant: 'error',
+      })
+      throw err
     }
-  }, [updateCell, showToast, rows, activeBook, logEdit])
+  }, [updateCell, showToast, rows, activeBook, activeYear, isBookLocked, isRowLocked, logAction])
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!confirmDelete?._id) return
+    if (isBookLocked || isRowLocked(activeBook.id, confirmDelete.rowUid)) {
+      showToast({ message: 'Baris/buku ini sedang dikunci', variant: 'warning' })
+      setConfirmDelete(null)
+      return
+    }
     setDeleting(true)
     try {
-      await deleteRow(confirmDelete._id)
-      showToast({ message: `Baris No. ${confirmDelete.no} dihapus`, variant: 'success' })
+      // Salinan baris disimpan ke riwayat SEBELUM dihapus → bisa dipulihkan.
+      const snapshot: Record<string, string | number> = {}
+      Object.entries(confirmDelete).forEach(([k, v]) => {
+        if (k !== '_id' && (typeof v === 'string' || typeof v === 'number')) snapshot[k] = v
+      })
+      const res = await deleteRow(confirmDelete._id)
+      showToast(res === 'pending'
+        ? { message: PENDING_MSG, variant: 'warning', duration: 5000 }
+        : { message: `Baris No. ${confirmDelete.no} dihapus`, variant: 'success' })
+      logAction({
+        action: 'delete', bookId: activeBook.id, year: activeYear,
+        rowUid: confirmDelete.rowUid, rowNo: confirmDelete.no, snapshot,
+      }).catch(err => log.error('Gagal mencatat riwayat hapus baris', err))
       setConfirmDelete(null)
     } catch (err) {
       log.error('Gagal menghapus baris', { rowId: confirmDelete._id, err })
       showToast({ message: 'Gagal menghapus baris', variant: 'error' })
     } finally { setDeleting(false) }
-  }, [confirmDelete, deleteRow, showToast])
+  }, [confirmDelete, deleteRow, showToast, logAction, activeBook.id, activeYear, isBookLocked, isRowLocked])
+
+  // Pulihkan baris terhapus dari snapshot riwayat sebagai baris BARU di akhir buku.
+  const handleRestoreConfirm = useCallback(async () => {
+    const entry = restoreTarget
+    if (!entry?.snapshot) return
+    if (entry.rowUid && rows.some(r => r.rowUid === entry.rowUid)) {
+      showToast({ message: 'Baris ini sudah ada (sudah dipulihkan sebelumnya)', variant: 'warning' })
+      setRestoreTarget(null)
+      return
+    }
+    setRestoring(true)
+    try {
+      const data: Record<string, string | number> = { ...entry.snapshot }
+      delete data.no
+      delete data._id
+      if (entry.rowUid) data.rowUid = entry.rowUid
+      const res = await addRow(data)
+      showToast(res.result === 'pending'
+        ? { message: PENDING_MSG, variant: 'warning', duration: 5000 }
+        : { message: `Baris dipulihkan sebagai No. ${res.no}`, variant: 'success' })
+      logAction({
+        action: 'restore', bookId: activeBook.id, year: activeYear,
+        rowUid: res.rowUid, rowNo: res.no,
+        note: `Memulihkan baris No. ${entry.rowNo ?? '?'} yang terhapus`,
+      }).catch(err => log.error('Gagal mencatat riwayat pemulihan baris', err))
+      setRestoreTarget(null)
+    } catch (err) {
+      log.error('Gagal memulihkan baris', err)
+      showToast({ message: 'Gagal memulihkan baris', variant: 'error' })
+    } finally { setRestoring(false) }
+  }, [restoreTarget, rows, addRow, showToast, logAction, activeBook.id, activeYear])
+
+  // Restore JSON dari ExportModal → satu entri audit per buku yang ditimpa.
+  const handleBackupRestored = useCallback((result: RestoreResult, fileName: string) => {
+    result.booksRestored.forEach(bookId => {
+      logAction({
+        action: 'restore', bookId, year: result.year,
+        note: `Restore dari file ${fileName} (menimpa seluruh data buku)`,
+      }).catch(err => log.error('Gagal mencatat riwayat restore backup', err))
+    })
+  }, [logAction])
 
   const filteredRows = filteredResults.map(r => r.row)
   const displayRows  = isFiltering ? filteredRows : rows
+  const matchedIds   = useMemo(
+    () => new Set(filteredResults.map(r => r.row._id)),
+    [filteredResults],
+  )
+
+  // Modal dirender di SEMUA cabang return (bukan hanya tampilan utama) —
+  // supaya Export/Print dari sidebar tetap berfungsi saat buku kosong,
+  // sedang memuat, atau gagal dimuat (mis. untuk backup/restore).
+  const modals = (
+    <>
+      <ConfirmDialog
+        open={!!confirmDelete} title="Hapus Baris"
+        message={`Yakin ingin menghapus baris No. ${confirmDelete?.no}? Salinan baris disimpan di Riwayat sehingga bisa dipulihkan.`}
+        confirmLabel="Hapus" onConfirm={handleDeleteConfirm} onCancel={() => setConfirmDelete(null)} loading={deleting}
+      />
+      <ConfirmDialog
+        open={!!restoreTarget} title="Pulihkan Baris"
+        message={`Pulihkan baris No. ${restoreTarget?.rowNo ?? ''} sebagai baris baru di akhir buku?`}
+        confirmLabel="Pulihkan" onConfirm={handleRestoreConfirm} onCancel={() => setRestoreTarget(null)} loading={restoring}
+      />
+      <ExportModal open={exportVisible} book={activeBook} rows={rows} year={activeYear} onClose={closeExport} onRestored={handleBackupRestored} />
+      <PrintModal open={printVisible} book={activeBook} rows={rows} filtered={filteredRows} year={activeYear} isFiltering={isFiltering} onClose={closePrint} />
+      <HistoryDrawer
+        open={histOpen}
+        entries={rowHistTarget ? rowHist.entries : histEntries}
+        status={rowHistTarget ? rowHist.status : histStatus}
+        bookName={rowHistTarget
+          ? `${activeBook.kode} — Baris No. ${rowHistTarget.no}`
+          : `${activeBook.kode} — ${activeBook.judul}`
+        }
+        onClose={() => { setHistOpen(false); setRowHistTarget(null) }}
+        rows={rows}
+        onRestoreRow={isBookLocked ? undefined : (entry) => setRestoreTarget(entry)}
+      />
+      {lockMode !== 'relock' && (
+        <LockModal open={lockOpen} mode={lockMode} onClose={() => setLockOpen(false)} onSetPin={setPin} onUnlock={unlock} onVerifyMaster={verifyMaster} onSetMaster={setMasterHash} />
+      )}
+      {cardEditRow && (
+        <CardEditModal
+          key={cardEditRow._id}
+          open={!!cardEditRow} row={cardEditRow} cols={activeBook.cols}
+          locked={isBookLocked || isRowLocked(activeBook.id, cardEditRow.rowUid)}
+          onClose={() => setCardEditRow(null)} onSave={handleUpdateCell}
+        />
+      )}
+    </>
+  )
 
   // ── Sub-header: dirender di SEMUA cabang return (loading, error,
   // empty, no-results, main) — persis seperti sebelum refactoring.
@@ -244,6 +397,7 @@ export default function AppPage() {
             </table>
           </div>
         )}
+        {modals}
       </div>
     )
   }
@@ -262,6 +416,7 @@ export default function AppPage() {
             <RefreshCw size={14} /> Coba lagi
           </button>
         </div>
+        {modals}
       </div>
     )
   }
@@ -285,7 +440,7 @@ export default function AppPage() {
             </button>
           )}
         </div>
-
+        {modals}
       </div>
     )
   }
@@ -299,6 +454,7 @@ export default function AppPage() {
           <SearchX size={28} style={{ color: 'var(--text-muted)', opacity: 0.5 }} />
           <p style={{ fontSize: 14, color: 'var(--text-secondary)', margin: 0 }}>Tidak ditemukan untuk &quot;{query}&quot;</p>
         </div>
+        {modals}
       </div>
     )
   }
@@ -316,7 +472,7 @@ export default function AppPage() {
           isFiltering={isFiltering}
           isBookLocked={isBookLocked}
           canAdd={canAdd}
-          isRowLocked={(rowIdx) => isRowLocked(activeBook.id, rowIdx)}
+          isRowLocked={(row) => isRowLocked(activeBook.id, row.rowUid)}
           highlightText={highlightText}
           onSaveCell={handleUpdateCell}
           onOpenRowHistory={(row) => { setRowHistTarget(row); setHistOpen(true) }}
@@ -331,8 +487,8 @@ export default function AppPage() {
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <div style={{ padding: '12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
             {displayRows.map((row, rowIdx) => {
-              const rowLocked = isRowLocked(activeBook.id, rowIdx)
-              const isMatch   = isFiltering && filteredResults.some(r => r.row._id === row._id)
+              const rowLocked = isRowLocked(activeBook.id, row.rowUid)
+              const isMatch   = isFiltering && matchedIds.has(row._id)
               return (
                 <EntryCard
                   key={row._id} row={row} rowIdx={rowIdx} cols={activeBook.cols}
@@ -349,39 +505,7 @@ export default function AppPage() {
         </div>
       )}
 
-      {/* ── Modals ── */}
-      <ConfirmDialog
-        open={!!confirmDelete} title="Hapus Baris"
-        message={`Yakin ingin menghapus baris No. ${confirmDelete?.no}? Data yang dihapus tidak bisa dikembalikan.`}
-        confirmLabel="Hapus" onConfirm={handleDeleteConfirm} onCancel={() => setConfirmDelete(null)} loading={deleting}
-      />
-      <ExportModal open={exportOpen} book={activeBook} rows={rows} year={activeYear} onClose={() => setExportOpen(false)} />
-      <PrintModal open={printOpen} book={activeBook} rows={rows} filtered={filteredRows} year={activeYear} isFiltering={isFiltering} onClose={() => setPrintOpen(false)} />
-      <HistoryDrawer
-        open={histOpen}
-        entries={rowHistTarget
-          ? histEntries.filter(e => rows[e.ri]?._id === rowHistTarget._id)
-          : histEntries
-        }
-        status={histStatus}
-        bookName={rowHistTarget
-          ? `${activeBook.kode} — Baris No. ${rowHistTarget.no}`
-          : `${activeBook.kode} — ${activeBook.judul}`
-        }
-        onClose={() => { setHistOpen(false); setRowHistTarget(null) }}
-        rows={rows}
-      />
-      {lockMode !== 'relock' && (
-        <LockModal open={lockOpen} mode={lockMode} onClose={() => setLockOpen(false)} onSetPin={setPin} onUnlock={unlock} onVerifyMaster={verifyMaster} onSetMaster={setMasterHash} />
-      )}
-      {cardEditRow && (
-        <CardEditModal
-          key={cardEditRow._id}
-          open={!!cardEditRow} row={cardEditRow} cols={activeBook.cols}
-          locked={isRowLocked(activeBook.id, rows.findIndex(r => r._id === cardEditRow._id))}
-          onClose={() => setCardEditRow(null)} onSave={handleUpdateCell}
-        />
-      )}
+      {modals}
     </div>
   )
 }

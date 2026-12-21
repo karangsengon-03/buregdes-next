@@ -4,7 +4,7 @@
 // Modal konfirmasi aksi destruktif (hapus baris)
 // ─────────────────────────────────────────────
 
-import { useEffect } from 'react'
+import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { AlertTriangle, X } from 'lucide-react'
 import { Z } from '@/constants/z-index'
 
@@ -29,15 +29,8 @@ export function ConfirmDialog({
   onCancel,
   loading = false,
 }: ConfirmDialogProps) {
-  // Tutup dengan Escape
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [open, onCancel])
+  // Escape, focus trap, dan pengembalian fokus
+  const dialogRef = useDialogA11y(open, onCancel)
 
   if (!open) return null
 
@@ -58,6 +51,11 @@ export function ConfirmDialog({
       onClick={onCancel}
     >
       <div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
         style={{
           width: '100%',
           maxWidth: 360,

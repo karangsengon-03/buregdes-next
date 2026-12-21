@@ -5,8 +5,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Eye, EyeOff, Sun, Moon, LogIn, ArrowRight, RefreshCw, Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { useDesaInfo } from '@/hooks/useDesaInfo'
-import { loadSession, getSavedPassword, setTheme } from '@/lib/session'
+import { loadSession, getSavedPassword, setTheme, getDesaLabel } from '@/lib/session'
 import { APP_VERSION } from '@/hooks/useSettings'
 import { ROUTES } from '@/constants/routes'
 
@@ -30,14 +29,17 @@ function getThemeServerSnapshot(): 'dark' | 'light' { return 'dark' }
 export default function LoginPage() {
   const router  = useRouter()
   const { status, error, isLoading, login, lanjut, gantiAkun } = useAuth()
-  // Fase audit 2026-08: sebelumnya nama desa di layar login hardcode
-  // "Desa Karang Sengon" — salah untuk deployment di desa lain. Sekarang
-  // dibaca dari RTDB seperti komponen lain (mis. Header), dengan fallback
-  // yang sama seperti sebelumnya kalau data belum termuat/kosong.
-  const { desaInfo } = useDesaInfo()
-  const desaNama      = desaInfo?.desa      || 'Desa Karang Sengon'
-  const desaKecamatan = desaInfo?.kecamatan || 'Klabang'
-  const desaKabupaten = desaInfo?.kabupaten || 'Bondowoso'
+  // Nama desa: layar login tampil SEBELUM autentikasi, sedangkan Rules RTDB
+  // menolak baca `desaInfo` untuk pengguna anonim. Maka dipakai cache dari
+  // login sebelumnya / env build (lihat lib/session.ts → getDesaLabel).
+  // Dibaca lewat initializer (bukan efek) karena hanya dirender setelah `mounted`.
+  const [desaLabel] = useState(getDesaLabel)
+  const desaNama = desaLabel.desa || 'Buku Register Desa'
+  const desaSub  = [
+    desaLabel.kecamatan ? `Kec. ${desaLabel.kecamatan}` : '',
+    desaLabel.kabupaten ? `Kab. ${desaLabel.kabupaten}` : '',
+  ].filter(Boolean).join(' · ')
+  const copyOwner = desaLabel.desa ? `Pemerintah ${desaLabel.desa}` : 'Pemerintah Desa'
 
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
@@ -147,7 +149,7 @@ export default function LoginPage() {
             <div className="card-desa">
               {desaNama}<br />
               <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                Kec. {desaKecamatan} · Kab. {desaKabupaten}
+                {desaSub}
               </span>
             </div>
 
@@ -179,7 +181,7 @@ export default function LoginPage() {
               <span className="btn-inner"><RefreshCw size={14} /> Ganti Akun</span>
             </button>
 
-            <p className="login-copy">&copy; {new Date().getFullYear()} Pemerintah {desaNama}</p>
+            <p className="login-copy">&copy; {new Date().getFullYear()} {copyOwner}</p>
           </div>
         )}
 
@@ -196,7 +198,7 @@ export default function LoginPage() {
             <div className="card-desa">
               {desaNama}<br />
               <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                Kec. {desaKecamatan} · Kab. {desaKabupaten}
+                {desaSub}
               </span>
             </div>
 
@@ -262,7 +264,7 @@ export default function LoginPage() {
             </button>
 
             <p className="login-hint">Hubungi admin desa untuk mendapatkan akun</p>
-            <p className="login-copy">&copy; {new Date().getFullYear()} Pemerintah {desaNama}</p>
+            <p className="login-copy">&copy; {new Date().getFullYear()} {copyOwner}</p>
           </div>
         )}
 

@@ -10,6 +10,18 @@
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
+// ── Pelapor error (opsional) ─────────────────
+// Titik sambung untuk layanan pemantauan (Sentry, dsb.) TANPA menambah
+// dependensi: panggil setErrorReporter() sekali saat startup, dan setiap
+// log level 'error' (serta error boundary) diteruskan ke fungsi itu.
+// Bila tidak dipasang, perilaku sama seperti sebelumnya (hanya console).
+export type ErrorReporter = (scope: string, message: string, extra?: unknown) => void
+let reporter: ErrorReporter | null = null
+export function setErrorReporter(fn: ErrorReporter | null): void { reporter = fn }
+export function reportError(scope: string, message: string, extra?: unknown): void {
+  try { reporter?.(scope, message, extra) } catch { /* pelapor tidak boleh menjatuhkan app */ }
+}
+
 const isDev = process.env.NODE_ENV !== 'production'
 
 function format(scope: string, message: string): string {
@@ -33,6 +45,7 @@ function log(level: LogLevel, scope: string, message: string, extra?: unknown): 
       break
     case 'error':
       console.error(line, extra ?? '')
+      reportError(scope, message, extra)
       break
   }
 }

@@ -20,7 +20,8 @@ interface EntryCardProps {
   highlightText: (text: string) => HighlightPart[]
   onEdit:        (row: BookRow) => void
   onDelete:      (row: BookRow) => void
-  onToggleLock:  (ri: number) => void
+  /** Menerima OBJEK baris (bukan indeks) — kunci berdasar rowUid, aman saat daftar terfilter. */
+  onToggleLock:  (row: BookRow) => void
 }
 
 export function EntryCard({
@@ -73,14 +74,15 @@ export function EntryCard({
         </span>
         {isLocked && (
           <span style={{
-            fontSize: 10, fontWeight: 600, color: 'var(--warning)',
+            fontSize: 11, fontWeight: 600, color: 'var(--warning)',
             background: 'rgba(245,158,11,0.12)', borderRadius: 5, padding: '2px 7px',
           }}>Terkunci</span>
         )}
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', gap: 4 }}>
           {!globalLocked && (
-            <button onClick={() => onToggleLock(rowIdx)} title={isLocked ? 'Buka kunci' : 'Kunci baris'}
+            <button onClick={() => onToggleLock(row)} title={isLocked ? 'Buka kunci' : 'Kunci baris'}
+              aria-label={isLocked ? `Buka kunci baris ${row.no}` : `Kunci baris ${row.no}`} aria-pressed={isLocked}
               style={{
                 width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
                 borderRadius: 7, border: 'none',
@@ -91,13 +93,13 @@ export function EntryCard({
             </button>
           )}
           {!isLocked && !globalLocked && (
-            <button onClick={() => onEdit(row)} title="Edit"
+            <button onClick={() => onEdit(row)} title="Edit" aria-label={`Edit baris ${row.no}`}
               style={{ width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', transition: 'background var(--transition-fast), color var(--transition-fast)' }}>
               <Pencil size={14} />
             </button>
           )}
           {!isLocked && !globalLocked && (
-            <button onClick={() => onDelete(row)} title="Hapus"
+            <button onClick={() => onDelete(row)} title="Hapus" aria-label={`Hapus baris ${row.no}`}
               style={{ width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', transition: 'background var(--transition-fast), color var(--transition-fast)' }}>
               <Trash2 size={14} />
             </button>
@@ -107,7 +109,7 @@ export function EntryCard({
       <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {contentCols.map(col => (
           <div key={col.k}>
-            <p style={{ margin: '0 0 2px', fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            <p style={{ margin: '0 0 2px', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               {col.l}
             </p>
             <div>{renderVal(col, row[col.k] as string | number | undefined)}</div>

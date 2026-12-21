@@ -98,3 +98,36 @@ describe('validateBackupPayload', () => {
     expect(result.preview).toEqual([{ bookId: 'A1', rowCount: 2 }])
   })
 })
+
+describe('validateBackupPayload — tahun & desaInfo (v1.3.0)', () => {
+  const base = (year?: string) => ({
+    _meta: { version: 1, ...(year ? { year } : {}) },
+    data: { tableData: { A1: [{ no: '1' }] } },
+  })
+
+  it('menolak backup dari tahun berbeda dengan tahun aktif', async () => {
+    const r = await validateBackupPayload(makeFile(JSON.stringify(base('2025'))), '2026')
+    expect(r.valid).toBe(false)
+    expect(r.issues.some(i => i.level === 'error' && i.message.includes('2025'))).toBe(true)
+  })
+
+  it('menerima backup bila tahun sama', async () => {
+    const r = await validateBackupPayload(makeFile(JSON.stringify(base('2026'))), '2026')
+    expect(r.valid).toBe(true)
+  })
+
+  it('backup tanpa tahun hanya memberi peringatan', async () => {
+    const r = await validateBackupPayload(makeFile(JSON.stringify(base())), '2026')
+    expect(r.valid).toBe(true)
+    expect(r.issues.some(i => i.level === 'warning')).toBe(true)
+  })
+})
+
+describe('sanitizeDesaInfo', () => {
+  it('hanya mengambil 5 kunci string ≤100 karakter', async () => {
+    const { sanitizeDesaInfo } = await import('./backupRestore')
+    const out = sanitizeDesaInfo({ desa: 'A', kecamatan: 'B', evil: 'x', provinsi: 5, kabupaten: 'k'.repeat(101) })
+    expect(out).toEqual({ desa: 'A', kecamatan: 'B' })
+    expect(sanitizeDesaInfo(null)).toBeNull()
+  })
+})

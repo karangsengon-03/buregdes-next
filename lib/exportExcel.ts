@@ -1,17 +1,21 @@
 // ─────────────────────────────────────────────
 // BuRegDes Next — lib/exportExcel.ts
 // Export tabel buku register ke file .xlsx
-// Menggunakan SheetJS (xlsx) — install: npm i xlsx
+//
+// v1.3.0: pustaka `xlsx` (SheetJS 0.18.5, advisory high tanpa perbaikan di
+// npm) diganti `write-excel-file` — pustaka khusus MENULIS .xlsx (kita
+// memang tidak pernah membaca/parse berkas). Semua sel teks ditulis
+// bertipe String dengan format "@" (Text) sehingga Excel tidak menafsirkan
+// "=...", "+..." atau "00123" sebagai rumus/angka.
+// `worker: false` = mode single-thread, tidak butuh `worker-src blob:` di CSP.
 // ─────────────────────────────────────────────
 
-import * as XLSX from 'xlsx'
 import type { BookDef, BookRow, DesaInfo } from '@/types'
 
 // Format tanggal yyyy-mm-dd → dd/mm/yyyy untuk display Excel
-function fmtDate(val: string | number | undefined): string {
+export function fmtDate(val: string | number | undefined): string {
   if (!val) return ''
   const s = String(val)
-  // Jika format ISO yyyy-mm-dd
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
     const [y, m, d] = s.split('-')
     return `${d}/${m}/${y}`
@@ -26,116 +30,84 @@ export interface ExportOptions {
   year: string
 }
 
-export function exportExcel({ book, rows, desaInfo, year }: ExportOptions): void {
-  const wb = XLSX.utils.book_new()
+type Cell = { value: string; type: StringConstructor; format: string; [k: string]: unknown } | null
 
-  // ── Susun data sheet ─────────────────────────
-  const sheetData: (string | number)[][] = []
+function text(value: string, extra: Record<string, unknown> = {}): Cell {
+  if (value === '') return null
+  return { value, type: String, format: '@', ...extra }
+}
 
-  // Baris 1: Judul buku
-  sheetData.push([`${book.kode} — ${book.judul}`])
-
-  // Baris 2: Info desa
-  const desaLine = [
+function desaLineOf(desaInfo: DesaInfo): string {
+  return [
     desaInfo.desa ? `Desa ${desaInfo.desa}` : '',
     desaInfo.kecamatan ? `Kec. ${desaInfo.kecamatan}` : '',
     desaInfo.kabupaten ? `Kab. ${desaInfo.kabupaten}` : '',
     desaInfo.provinsi ? `Prov. ${desaInfo.provinsi}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  ].filter(Boolean).join(' · ')
+}
 
-  sheetData.push([desaLine || 'Desa (belum diisi)'])
+function todayLabel(): string {
+  const now = new Date()
+  return `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1)
+    .toString().padStart(2, '0')}/${now.getFullYear()}`
+}
 
-  // Baris 3: Tahun anggaran
-  sheetData.push([`Tahun Anggaran ${year}`])
+function desaFileName(desaInfo: DesaInfo): string {
+  return desaInfo.desa
+    ? desaInfo.desa.replace(/[^\p{L}\p{N}]+/gu, '_').toLowerCase()
+    : 'desa'
+}
 
-  // Baris 4: Kosong
-  sheetData.push([''])
+/** Baris judul (1 sel membentang seluruh kolom) + padding null untuk sel yang digabung. */
+function spanRow(value: string, colCount: number, extra: Record<string, unknown> = {}): Cell[] {
+  const first = text(value, { columnSpan: colCount, ...extra })
+  const row: Cell[] = [first ?? { value: ' ', type: String, format: '@', columnSpan: colCount }]
+  for (let i = 1; i < colCount; i++) row.push(null)
+  return row
+}
 
-  // Baris 5: Header kolom
-  const headerRow = book.cols.map((c) => c.l)
-  sheetData.push(headerRow)
+/** Susun satu sheet (judul, desa, tahun, header kolom, data, footer). */
+export function buildSheet({ book, rows, desaInfo, year }: ExportOptions) {
+  const colCount = book.cols.length
+  const data: Cell[][] = []
 
-  // Baris data
+  data.push(spanRow(`${book.kode} — ${book.judul}`, colCount, { fontWeight: 'bold', fontSize: 13 }))
+  data.push(spanRow(desaLineOf(desaInfo) || 'Desa (belum diisi)', colCount))
+  data.push(spanRow(`Tahun Anggaran ${year}`, colCount))
+  data.push(book.cols.map(() => null))
+
+  data.push(book.cols.map(c => text(c.l, { fontWeight: 'bold', align: 'center', wrap: true, backgroundColor: '#E2E8F0' })))
+
   if (rows.length === 0) {
-    // Baris kosong placeholder
-    sheetData.push(book.cols.map(() => ''))
+    data.push(book.cols.map(() => null))
   } else {
-    rows.forEach((row) => {
-      const dataRow = book.cols.map((col) => {
+    for (const row of rows) {
+      data.push(book.cols.map(col => {
         const val = row[col.k]
-        if (col.type === 'date') return fmtDate(val)
-        if (col.type === 'number') return val !== undefined ? Number(val) : ''
-        return val !== undefined ? String(val) : ''
-      })
-      sheetData.push(dataRow)
-    })
+        const s = col.type === 'date'
+          ? fmtDate(val)
+          : val !== undefined && val !== null ? String(val) : ''
+        return text(s, { wrap: !!col.wrap, alignVertical: 'top' })
+      }))
+    }
   }
 
-  // Baris footer: tanggal cetak
-  sheetData.push([''])
-  const now = new Date()
-  const tglCetak = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1)
-    .toString()
-    .padStart(2, '0')}/${now.getFullYear()}`
-  sheetData.push([`Dicetak: ${tglCetak}`])
+  data.push(book.cols.map(() => null))
+  data.push(spanRow(`Dicetak: ${todayLabel()}`, colCount, { fontStyle: 'italic' }))
 
-  // ── Buat worksheet ───────────────────────────
-  const ws = XLSX.utils.aoa_to_sheet(sheetData)
-
-  const colCount = book.cols.length
-  const headerRowIndex = 4 // 0-based, baris ke-5
-
-  // ── Column widths ────────────────────────────
-  ws['!cols'] = book.cols.map((col) => ({
-    wch: col.w
-      ? Math.round(col.w / 7)        // konversi px → karakter approx
-      : col.type === 'text'
-      ? 30
-      : 16,
+  const columns = book.cols.map(col => ({
+    width: col.w ? Math.round(col.w / 7) : col.type === 'text' ? 30 : 16,
   }))
 
-  // ── Merge cells untuk baris judul/desa/tahun ─
-  ws['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }, // judul buku
-    { s: { r: 1, c: 0 }, e: { r: 1, c: colCount - 1 } }, // info desa
-    { s: { r: 2, c: 0 }, e: { r: 2, c: colCount - 1 } }, // tahun
-    // footer
-    {
-      s: { r: sheetData.length - 1, c: 0 },
-      e: { r: sheetData.length - 1, c: colCount - 1 },
-    },
-  ]
+  return { sheet: book.kode.replace(/\./g, '-'), data, columns }
+}
 
-  // ── Style cells via !ref (SheetJS CE tidak support rich styling) ──
-  // Kita set tipe data number untuk kolom number
-  rows.forEach((row, rowIdx) => {
-    book.cols.forEach((col, colIdx) => {
-      if (col.type === 'number') {
-        const cellAddr = XLSX.utils.encode_cell({
-          r: headerRowIndex + 1 + rowIdx,
-          c: colIdx,
-        })
-        if (ws[cellAddr]) {
-          ws[cellAddr].t = 'n'
-        }
-      }
-    })
-  })
-
-  // ── Nama sheet: kode buku ────────────────────
-  const sheetName = book.kode.replace(/\./g, '-') // A.1 → A-1 (Excel restriction)
-  XLSX.utils.book_append_sheet(wb, ws, sheetName)
-
-  // ── Nama file ────────────────────────────────
-  const desaNama = desaInfo.desa
-    ? desaInfo.desa.replace(/\s+/g, '_').toLowerCase()
-    : 'desa'
-  const fileName = `BuRegDes_${desaNama}_${book.kode.replace(/\./g, '')}_TA${year}.xlsx`
-
-  // ── Download ─────────────────────────────────
-  XLSX.writeFile(wb, fileName)
+export async function exportExcel(opts: ExportOptions): Promise<void> {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser')
+  const { book, desaInfo, year } = opts
+  const sheet = buildSheet(opts)
+  const fileName = `BuRegDes_${desaFileName(desaInfo)}_${book.kode.replace(/\./g, '')}_TA${year}.xlsx`
+  await writeXlsxFile([sheet] as never, { worker: false } as never).toFile(fileName)
 }
 
 // ─────────────────────────────────────────────
@@ -149,84 +121,11 @@ export interface ExportAllOptions {
   year:     string
 }
 
-export function exportAllBooks({ allRows, books, desaInfo, year }: ExportAllOptions): void {
-  const wb = XLSX.utils.book_new()
-
-  const desaLine = [
-    desaInfo.desa       ? `Desa ${desaInfo.desa}`      : '',
-    desaInfo.kecamatan  ? `Kec. ${desaInfo.kecamatan}` : '',
-    desaInfo.kabupaten  ? `Kab. ${desaInfo.kabupaten}` : '',
-    desaInfo.provinsi   ? `Prov. ${desaInfo.provinsi}` : '',
-  ].filter(Boolean).join(' · ')
-
-  for (const book of books) {
-    const rows = allRows[book.id] ?? []
-    const sheetData: (string | number)[][] = []
-
-    // Baris 1–4: meta
-    sheetData.push([`${book.kode} — ${book.judul}`])
-    sheetData.push([desaLine || 'Desa (belum diisi)'])
-    sheetData.push([`Tahun Anggaran ${year}`])
-    sheetData.push([''])
-
-    // Header kolom
-    sheetData.push(book.cols.map((c) => c.l))
-
-    // Data rows
-    if (rows.length === 0) {
-      sheetData.push(book.cols.map(() => ''))
-    } else {
-      rows.forEach((row) => {
-        sheetData.push(
-          book.cols.map((col) => {
-            const val = row[col.k]
-            if (col.type === 'date')   return fmtDate(val)
-            if (col.type === 'number') return val !== undefined ? Number(val) : ''
-            return val !== undefined ? String(val) : ''
-          })
-        )
-      })
-    }
-
-    // Footer
-    sheetData.push([''])
-    const now = new Date()
-    const tgl = `${now.getDate().toString().padStart(2,'0')}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getFullYear()}`
-    sheetData.push([`Dicetak: ${tgl}`])
-
-    const ws = XLSX.utils.aoa_to_sheet(sheetData)
-    const colCount = book.cols.length
-
-    ws['!cols'] = book.cols.map((col) => ({
-      wch: col.w ? Math.round(col.w / 7) : col.type === 'text' ? 30 : 16,
-    }))
-
-    ws['!merges'] = [
-      { s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } },
-      { s: { r: 1, c: 0 }, e: { r: 1, c: colCount - 1 } },
-      { s: { r: 2, c: 0 }, e: { r: 2, c: colCount - 1 } },
-      { s: { r: sheetData.length - 1, c: 0 }, e: { r: sheetData.length - 1, c: colCount - 1 } },
-    ]
-
-    // Set tipe numerik
-    rows.forEach((row, rowIdx) => {
-      book.cols.forEach((col, colIdx) => {
-        if (col.type === 'number') {
-          const cellAddr = XLSX.utils.encode_cell({ r: 5 + rowIdx, c: colIdx })
-          if (ws[cellAddr]) ws[cellAddr].t = 'n'
-        }
-      })
-    })
-
-    const sheetName = book.kode.replace(/\./g, '-') // A.1 → A-1
-    XLSX.utils.book_append_sheet(wb, ws, sheetName)
-  }
-
-  // ── Nama file ────────────────────────────────
-  const desaNama = desaInfo.desa
-    ? desaInfo.desa.replace(/\s+/g, '_').toLowerCase()
-    : 'desa'
-  const fileName = `BuRegDes_${desaNama}_SemuaBuku_TA${year}.xlsx`
-
-  XLSX.writeFile(wb, fileName)
+export async function exportAllBooks({ allRows, books, desaInfo, year }: ExportAllOptions): Promise<void> {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser')
+  const sheets = books.map(book =>
+    buildSheet({ book, rows: allRows[book.id] ?? [], desaInfo, year }),
+  )
+  const fileName = `BuRegDes_${desaFileName(desaInfo)}_SemuaBuku_TA${year}.xlsx`
+  await writeXlsxFile(sheets as never, { worker: false } as never).toFile(fileName)
 }

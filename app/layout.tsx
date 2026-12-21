@@ -1,5 +1,15 @@
+import { AuthProvider } from '@/hooks/useAuth'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+// Font di-host sendiri lewat @fontsource (tidak ada permintaan ke Google Fonts
+// saat runtime → privasi pengguna, bisa di-cache Service Worker, CSP lebih ketat).
+import '@fontsource/plus-jakarta-sans/latin-400.css'
+import '@fontsource/plus-jakarta-sans/latin-500.css'
+import '@fontsource/plus-jakarta-sans/latin-600.css'
+import '@fontsource/plus-jakarta-sans/latin-700.css'
+import '@fontsource/plus-jakarta-sans/latin-800.css'
+import '@fontsource/jetbrains-mono/latin-400.css'
+import '@fontsource/jetbrains-mono/latin-500.css'
 
 export const metadata: Metadata = {
   title: 'BuRegDes Next — Buku Register Administrasi Desa',
@@ -29,24 +39,6 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id" data-theme="dark" suppressHydrationWarning>
-      <head>
-        {/* Verifikasi 2026-08: link stylesheet Google Fonts manual ini
-            memicu ESLint no-page-custom-font (menyarankan next/font/google).
-            SENGAJA TIDAK diubah di sesi ini — migrasi ke next/font/google
-            mengubah cara font di-load di SELURUH aplikasi (risiko FOUC/
-            layout-shift kalau salah konfigurasi subset/weight), di luar
-            batas "aman tanpa diskusi eksplisit" untuk sesi verifikasi ini.
-            Catatan tambahan: @fontsource/plus-jakarta-sans ADA di
-            package.json tapi TIDAK PERNAH diimport di kode manapun —
-            dependency mati, terpisah dari isu loading font ini. Keduanya
-            perlu didiskusikan bersama sebelum dieksekusi. */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
-      </head>
       <body suppressHydrationWarning>
         <script
           dangerouslySetInnerHTML={{
@@ -56,7 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             ].join('')
           }}
         />
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   )

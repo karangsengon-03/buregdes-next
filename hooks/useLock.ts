@@ -1,12 +1,23 @@
 'use client'
-// BuRegDes Next — useLock (Session 18 — Fixed)
+// BuRegDes Next — useLock
 //
-// Fix: lock() sekarang simpan ke RTDB agar persisten lintas sesi
-// Fix: unlockedSession persisten via localStorage (survive tutup/buka apps)
+// Tujuan fitur kunci (keputusan pemilik): pengaman ringan agar data tidak
+// salah-ketik / terhapus tak sengaja, serta membatasi akses menu verifikator
+// (A.1–A.4) ke sekdes. Karena itu `simpleHash` SENGAJA dipertahankan
+// sederhana — bukan proteksi terhadap penyerang.
+//
+// v1.3.0: kunci BARIS kini berdasar `rowUid` (bukan posisi) → tidak bergeser
+// saat baris lain dihapus, dan tidak bergantung pada indeks hasil filter.
+// Kunci lama (posisi) dimigrasikan otomatis lewat migrateLegacyLocks().
+// Penulisan kunci per-kunci (bukan baca-ubah-tulis seluruh map) → dua
+// perangkat yang mengunci baris berbeda tidak saling menimpa.
+// unlockedSession persisten via localStorage (survive tutup/buka apps).
 
 import { useState, useEffect, useCallback } from 'react'
 import { db } from '@/lib/firebase'
-import { ref, onValue, set, get } from 'firebase/database'
+import { ref, onValue, set, update } from 'firebase/database'
+import type { BookRow } from '@/types'
+import { lockKey, planLockMigration } from '@/lib/lockKeys'
 
 export function simpleHash(str: string): number {
   let h = 0
@@ -34,8 +45,10 @@ interface UseLockReturn {
   setPin:          (pin: string) => Promise<void>
   unlock:          (pin: string) => boolean
   lock:            () => Promise<void>
-  toggleRowLock:   (bookId: string, ri: number, year: string) => Promise<void>
-  isRowLocked:     (bookId: string, ri: number) => boolean
+  toggleRowLock:   (bookId: string, rowUid: string, year: string) => Promise<void>
+  isRowLocked:     (bookId: string, rowUid: string | undefined) => boolean
+  /** Terjemahkan kunci lama (posisi) → rowUid untuk satu buku. No-op bila tidak ada kunci lama. */
+  migrateLegacyLocks: (bookId: string, rows: BookRow[]) => Promise<void>
   verifyMaster:    (pwd: string) => Promise<boolean>
   setMasterHash:   (pwd: string) => Promise<void>
 }
@@ -108,32 +121,30 @@ export function useLock(activeYear: string): UseLockReturn {
     return ok
   }, [sheetLock.pinHash])
 
-  // Lock kembali — simpan locked:true ke RTDB agar persisten
+  // Lock kembali — simpan locked:true ke RTDB agar persisten.
+  // update() (bukan get+set) → tidak menimpa pinHash dan tidak ada celah baca-tulis.
   const lock = useCallback(async () => {
-    // Pastikan RTDB tahu status locked (pinHash sudah ada, hanya update locked)
-    const snap = await get(ref(db, 'sheetLocks/globalLock'))
-    const current: SheetLock = snap.val() || {}
-    await set(ref(db, 'sheetLocks/globalLock'), {
-      ...current,
-      locked: true,
-    })
+    await update(ref(db, 'sheetLocks/globalLock'), { locked: true })
     setUnlockedSession(false)
   }, [])
 
-  // Toggle row lock
-  const toggleRowLock = useCallback(async (bookId: string, ri: number, year: string) => {
-    const key  = `${bookId}__${ri}`
-    const path = ref(db, `data/${year}/lockedRows`)
-    const snap = await get(path)
-    const current: LockedRows = snap.val() || {}
-    if (current[key]) delete current[key]
-    else current[key] = true
-    await set(path, Object.keys(current).length > 0 ? current : null)
-  }, [])
-
-  const isRowLocked = useCallback((bookId: string, ri: number): boolean => {
-    return !!lockedRows[`${bookId}__${ri}`]
+  // Toggle kunci satu baris — tulis PER KUNCI (atomik), kunci = bookId__rowUid
+  const toggleRowLock = useCallback(async (bookId: string, rowUid: string, year: string) => {
+    const keyRef = ref(db, `data/${year}/lockedRows/${lockKey(bookId, rowUid)}`)
+    const currentlyLocked = !!lockedRows[lockKey(bookId, rowUid)]
+    await set(keyRef, currentlyLocked ? null : true)
   }, [lockedRows])
+
+  const isRowLocked = useCallback((bookId: string, rowUid: string | undefined): boolean => {
+    if (!rowUid) return false
+    return !!lockedRows[lockKey(bookId, rowUid)]
+  }, [lockedRows])
+
+  const migrateLegacyLocks = useCallback(async (bookId: string, rows: BookRow[]) => {
+    const plan = planLockMigration(lockedRows, bookId, rows)
+    if (!plan) return
+    await update(ref(db, `data/${activeYear}/lockedRows`), plan)
+  }, [lockedRows, activeYear])
 
   const verifyMaster = useCallback(async (pwd: string): Promise<boolean> => {
     if (masterHash === null) return false
@@ -155,6 +166,7 @@ export function useLock(activeYear: string): UseLockReturn {
     lock,
     toggleRowLock,
     isRowLocked,
+    migrateLegacyLocks,
     verifyMaster,
     setMasterHash: setMasterHashFn,
   }

@@ -14,10 +14,10 @@ import { YEARS }       from '@/constants/books'
 // aplikasi — lihat next.config.ts (di sana version dibaca dari package.json
 // dan disuntikkan sebagai env var ini saat build). JANGAN hardcode angka
 // versi di sini atau di tempat lain manapun; ubah package.json lalu build
-// ulang. Fallback '1.1.0' HANYA untuk kasus dev-server sangat awal sebelum
+// ulang. Fallback '1.3.0' HANYA untuk kasus dev-server sangat awal sebelum
 // next.config.ts sempat jalan sekali — di production/build normal env var
 // ini selalu terisi dari package.json.
-export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '1.1.0'
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '1.3.0'
 export const APP_NAME    = 'BuRegDes Next'
 export const APP_DESC    = 'Buku Register Administrasi Desa Digital'
 

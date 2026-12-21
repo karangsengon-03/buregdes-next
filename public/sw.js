@@ -1,74 +1,87 @@
 // BuRegDes Next — Service Worker
-// Strategy: Network First — selalu ambil dari network, tanpa cache delay
-// Update: skipWaiting + clientsClaim untuk instant update tanpa hard refresh
+// Strategi: Network First (selalu coba jaringan dulu), cache hanya sebagai
+// cadangan offline. skipWaiting + clients.claim → update langsung aktif.
 //
-// Fase audit 2026-08: sebelumnya OFFLINE_FALLBACK mengarah ke '/' (yang
-// redirect ke /login) TANPA pernah memastikan '/' sendiri sudah ter-cache.
-// Kalau user baru install PWA lalu langsung offline sebelum sempat online
-// sekali (cold-start offline), caches.match('/') mengembalikan undefined
-// — meneruskan undefined ke respondWith() menyebabkan network error mentah
-// di browser, bukan halaman offline yang ramah.
-//
-// Sekarang offline.html di-cache SECARA EKSPLISIT saat install (baris di
-// bawah), jadi selalu tersedia sebagai fallback bahkan di cold-start,
-// dan fallback diarahkan ke offline.html (bukan '/') karena halaman ini
-// dirancang khusus untuk kondisi offline (auto-reload saat koneksi
-// kembali), alih-alih memaksakan render halaman aplikasi normal yang
-// mengasumsikan ada koneksi ke Firebase.
+// v21 (audit 2026-12):
+//  • offline.html HANYA dipakai untuk navigasi halaman (request.mode==='navigate').
+//    Sebelumnya semua request gagal (JS/CSS/gambar/font) dijawab offline.html
+//    → browser menerima HTML di tempat file JS/CSS dan aplikasi rusak.
+//  • Hanya respons GET same-origin berstatus 200 (bukan 206 partial) yang di-cache,
+//    dibungkus try/catch (quota penuh tidak lagi menjadi rejection tak tertangani).
+//  • Jumlah entri cache dibatasi (MAX_ENTRIES) agar tidak membengkak.
 
-const CACHE_NAME = 'buregdes-v20'
+const CACHE_NAME = 'buregdes-v21'
 const OFFLINE_FALLBACK = '/offline.html'
+const MAX_ENTRIES = 80
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.add(OFFLINE_FALLBACK))
   )
-  // Skip waiting — langsung aktif tanpa menunggu tab lama tutup
   self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     Promise.all([
-      // Hapus cache lama
       caches.keys().then(keys =>
         Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
       ),
-      // Ambil kontrol semua tab segera
       self.clients.claim(),
     ])
   )
 })
 
+async function trimCache(cache) {
+  const keys = await cache.keys()
+  // Entri tertua ada di depan; offline.html tidak pernah dibuang
+  const removable = keys.filter(k => !k.url.endsWith(OFFLINE_FALLBACK))
+  const excess = removable.length - MAX_ENTRIES
+  for (let i = 0; i < excess; i++) await cache.delete(removable[i])
+}
+
+async function remember(request, response) {
+  try {
+    const cache = await caches.open(CACHE_NAME)
+    await cache.put(request, response)
+    await trimCache(cache)
+  } catch {
+    // quota penuh / respons tak bisa disimpan → abaikan, bukan error fatal
+  }
+}
+
 self.addEventListener('fetch', (event) => {
-  // Hanya handle GET request
-  if (event.request.method !== 'GET') return
-  // Skip chrome-extension dan non-http
-  if (!event.request.url.startsWith('http')) return
-  // Skip Firebase RTDB — biarkan native handle
-  if (event.request.url.includes('firebaseio.com')) return
-  if (event.request.url.includes('googleapis.com')) return
+  const request = event.request
+  if (request.method !== 'GET') return
+  if (!request.url.startsWith('http')) return
+
+  const url = new URL(request.url)
+  // Hanya same-origin; Firebase/Google dibiarkan native
+  if (url.origin !== self.location.origin) return
+  // Permintaan Range (media) tidak di-cache
+  if (request.headers.has('range')) return
 
   event.respondWith(
-    fetch(event.request)
+    fetch(request)
       .then(response => {
-        // Simpan ke cache untuk fallback offline
-        if (response.ok) {
-          const clone = response.clone()
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone))
+        if (response.status === 200 && response.type === 'basic') {
+          event.waitUntil(remember(request, response.clone()))
         }
         return response
       })
-      .catch(() =>
-        // Fallback ke cache jika offline. Urutan: request asli yang
-        // mungkin sudah ter-cache dari kunjungan sebelumnya → offline.html
-        // (SELALU ada sejak install, lihat di atas) → tidak pernah undefined.
-        caches.match(event.request).then(cached => cached || caches.match(OFFLINE_FALLBACK))
-      )
+      .catch(async () => {
+        const cached = await caches.match(request)
+        if (cached) return cached
+        // Fallback halaman offline hanya untuk navigasi
+        if (request.mode === 'navigate') {
+          const offline = await caches.match(OFFLINE_FALLBACK)
+          if (offline) return offline
+        }
+        return Response.error()
+      })
   )
 })
 
-// Notify client saat ada update baru
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting()
 })

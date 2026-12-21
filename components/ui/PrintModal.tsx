@@ -5,6 +5,7 @@
 // lalu inject print area + trigger window.print()
 // ─────────────────────────────────────────────
 
+import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { useState, useCallback } from 'react'
 import { Printer, X, FileText, Filter, Check, AlertTriangle } from 'lucide-react'
 import { useDesaInfo } from '@/hooks/useDesaInfo'
@@ -316,6 +317,8 @@ export function PrintModal({
     onClose()
   }, [buildPrintContent, onClose])
 
+  const dialogRef = useDialogA11y(open, onClose)
+
   if (!open) return null
 
   // ── UI ────────────────────────────────────
@@ -354,6 +357,11 @@ export function PrintModal({
 
       {/* Bottom-sheet */}
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Cetak buku"
+        tabIndex={-1}
         style={{
           position: 'fixed',
           bottom: 0, left: 0, right: 0,

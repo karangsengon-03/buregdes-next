@@ -12,6 +12,7 @@
 //   gagal (via onSaveError) alih-alih menutup diam-diam.
 // ─────────────────────────────────────────────
 
+import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { useState } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import { DateInputWithToggle } from '@/components/ui/DateInputWithToggle'
@@ -47,6 +48,8 @@ export function CardEditModal({ open, row, cols, locked, onClose, onSave, onSave
     return init
   })
   const [saving, setSaving] = useState(false)
+
+  const dialogRef = useDialogA11y(open, onClose)
 
   if (!open) return null
 
@@ -94,6 +97,11 @@ export function CardEditModal({ open, row, cols, locked, onClose, onSave, onSave
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Edit baris No. ${row.no}`}
+        tabIndex={-1}
         onClick={e => e.stopPropagation()}
         style={{
           width: '100%', maxWidth: 480, margin: '0 auto',

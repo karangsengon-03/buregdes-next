@@ -13,9 +13,12 @@ import {
 import { useDesaInfo }  from '@/hooks/useDesaInfo'
 import { BOOKS }        from '@/constants/books'
 import { Z }             from '@/constants/z-index'
-import { useBookData }  from '@/hooks/useBookData'
+import { db }           from '@/lib/firebase'
+import { ref, get }     from 'firebase/database'
+import { parseRows }    from '@/lib/rows'
+import { useDialogA11y } from '@/hooks/useDialogA11y'
 import type { BookDef, BookRow } from '@/types'
-import type { ValidationResult } from '@/lib/backupRestore'
+import type { ValidationResult, RestoreResult } from '@/lib/backupRestore'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('ExportModal')
@@ -26,29 +29,24 @@ interface ExportModalProps {
   rows:    BookRow[]
   year:    string
   onClose: () => void
+  /** Dipanggil setelah restore berhasil — dipakai halaman untuk mencatat ke jejak audit. */
+  onRestored?: (result: RestoreResult, fileName: string) => void
 }
 
 type ExportState = 'idle' | 'loading' | 'done' | 'error'
 type ActivePanel = null | 'excel-single' | 'excel-all' | 'pdf' | 'backup' | 'restore'
 
-// ── Sub-hook: fetch semua buku untuk export all ──
-function useAllBooksData(year: string, enabled: boolean) {
-  const a1 = useBookData('A1', year)
-  const a2 = useBookData('A2', year)
-  const a3 = useBookData('A3', year)
-  const a4 = useBookData('A4', year)
-  const a5 = useBookData('A5', year)
-  const a6 = useBookData('A6', year)
-
-  if (!enabled) return null
-
-  return {
-    A1: a1.rows, A2: a2.rows, A3: a3.rows,
-    A4: a4.rows, A5: a5.rows, A6: a6.rows,
-  }
+// ── Ambil semua buku SEKALI saat dibutuhkan (bukan 6 listener permanen) ──
+async function fetchAllBooks(year: string): Promise<Record<string, BookRow[]>> {
+  const snaps = await Promise.all(
+    BOOKS.map(b => get(ref(db, `data/${year}/tableData/${b.id}`))),
+  )
+  const out: Record<string, BookRow[]> = {}
+  BOOKS.forEach((b, i) => { out[b.id] = parseRows(snaps[i].val()) })
+  return out
 }
 
-export function ExportModal({ open, book, rows, year, onClose }: ExportModalProps) {
+export function ExportModal({ open, book, rows, year, onClose, onRestored }: ExportModalProps) {
   const { desaInfo }        = useDesaInfo()
   const [panel, setPanel]   = useState<ActivePanel>(null)
   const [state, setState]   = useState<ExportState>('idle')
@@ -66,8 +64,6 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
   const [pendingFile,   setPendingFile]   = useState<File | null>(null)
   const [validation,    setValidation]    = useState<ValidationResult | null>(null)
   const fileInputRef        = useRef<HTMLInputElement>(null)
-
-  const allRows = useAllBooksData(year, panel === 'excel-all')
 
   const reset = useCallback(() => {
     setState('idle')
@@ -94,7 +90,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
     setState('loading')
     try {
       const { exportExcel } = await import('@/lib/exportExcel')
-      exportExcel({ book, rows, year, desaInfo })
+      await exportExcel({ book, rows, year, desaInfo })
       setState('done')
       setTimeout(handleClose, 1200)
     } catch (e) {
@@ -105,11 +101,13 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
   }, [book, rows, year, desaInfo, handleClose])
 
   const handleExcelAll = useCallback(async () => {
-    if (!allRows) return
     setState('loading')
     try {
-      const { exportAllBooks } = await import('@/lib/exportExcel')
-      exportAllBooks({ allRows, books: BOOKS, desaInfo, year })
+      const [{ exportAllBooks }, allRows] = await Promise.all([
+        import('@/lib/exportExcel'),
+        fetchAllBooks(year),
+      ])
+      await exportAllBooks({ allRows, books: BOOKS, desaInfo, year })
       setState('done')
       setTimeout(handleClose, 1200)
     } catch (e) {
@@ -117,7 +115,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setErrMsg('Gagal export Excel semua buku.')
       setState('error')
     }
-  }, [allRows, desaInfo, year, handleClose])
+  }, [desaInfo, year, handleClose])
 
   const handlePDF = useCallback(async () => {
     setState('loading')
@@ -156,7 +154,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
     setErrMsg('')
     try {
       const { validateBackupPayload } = await import('@/lib/backupRestore')
-      const result = await validateBackupPayload(file)
+      const result = await validateBackupPayload(file, year)
       setPendingFile(file)
       setValidation(result)
       setState('idle') // kembali ke idle — menunggu user menekan tombol konfirmasi
@@ -166,7 +164,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setState('error')
     }
     if (fileInputRef.current) fileInputRef.current.value = ''
-  }, [])
+  }, [year])
 
   // Tahap 2: user menekan tombol konfirmasi setelah melihat preview → baru menulis.
   const handleConfirmRestore = useCallback(async () => {
@@ -180,6 +178,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
         (result.desaInfo ? ' Info desa diperbarui.' : '')
       )
       setState('done')
+      onRestored?.(result, pendingFile.name)
       setPendingFile(null)
       setValidation(null)
     } catch (e) {
@@ -187,13 +186,15 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
       setErrMsg(e instanceof Error ? e.message : 'Gagal restore data.')
       setState('error')
     }
-  }, [pendingFile, year])
+  }, [pendingFile, year, onRestored])
 
   const handleCancelRestore = useCallback(() => {
     setPendingFile(null)
     setValidation(null)
     setErrMsg('')
   }, [])
+
+  const dialogRef = useDialogA11y(open, handleClose)
 
   if (!open) return null
 
@@ -246,7 +247,7 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
     <>
       <div onClick={handleClose} style={{ position: 'fixed', inset: 0, zIndex: Z.OVERLAY_BACKDROP, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }} />
 
-      <div style={{
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Export dan backup" tabIndex={-1} style={{
         position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z.OVERLAY_PANEL,
         background: 'var(--bg-elevated)',
         borderRadius: '18px 18px 0 0',
@@ -365,7 +366,6 @@ export function ExportModal({ open, book, rows, year, onClose }: ExportModalProp
               <ExportBtn
                 state={state}
                 onClick={handleExcelAll}
-                disabled={!allRows}
                 label={<><Download size={16}/> Download Excel Semua Buku</>}
                 loadingLabel="Memuat semua buku..."
               />

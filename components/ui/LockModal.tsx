@@ -9,6 +9,7 @@
 //   'master' → set master password (belum ada)
 // ─────────────────────────────────────────────
 
+import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Lock, Unlock, KeyRound, ShieldCheck, Eye, EyeOff, X } from 'lucide-react'
 import { Z } from '@/constants/z-index'
@@ -190,6 +191,8 @@ export function LockModal({
     }
   }, [mode, step, pinVal, confirmVal, pwdVal, onSetPin, onUnlock, onVerifyMaster, onSetMaster, onClose])
 
+  const dialogRef = useDialogA11y(open, onClose)
+
   if (!open) return null
 
   // ── Konfigurasi tampilan per mode/step ──────
@@ -283,6 +286,11 @@ export function LockModal({
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={cfg.title}
+        tabIndex={-1}
         onClick={e => e.stopPropagation()}
         onKeyDown={handleKey}
         style={{

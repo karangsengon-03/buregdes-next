@@ -52,17 +52,7 @@ export interface HighlightPart {
   highlight: boolean
 }
 
-// ── Session 8: History ───────────────────────
-export interface HistoryEntry {
-  ts:       number
-  user:     string
-  bookId:   string
-  rowNo:    string | number         // nomor baris SAAT edit terjadi — hanya untuk tampilan/konteks, bukan kunci pencarian
-  rowUid?:  string                  // id stabil baris (lihat BookRow.rowUid) — dipakai untuk mencocokkan entry ke baris yang benar meski posisi/nomor berubah. Entry lama tanpa rowUid tetap tampil, hanya tidak ikut pencocokan presisi.
-  field:    string
-  oldVal:   string | number | null
-  newVal:   string | number | null
-}
+// Riwayat/audit: lihat lib/audit.ts (AuditEntry)
 
 export interface PresenceUser {
   uid:      string

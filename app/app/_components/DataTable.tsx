@@ -20,11 +20,12 @@ interface DataTableProps {
   isFiltering:   boolean
   isBookLocked:  boolean
   canAdd:        boolean
-  isRowLocked:   (rowIdx: number) => boolean
+  /** Menerima OBJEK baris — jangan oper indeks: `rows` bisa hasil filter pencarian. */
+  isRowLocked:   (row: BookRow) => boolean
   highlightText: (text: string) => HighlightPart[]
   onSaveCell:    (rowId: string, field: string, value: string | number) => Promise<void>
   onOpenRowHistory: (row: BookRow) => void
-  onToggleRowLock:  (rowIdx: number) => void
+  onToggleRowLock:  (row: BookRow) => void
   onRequestDelete:  (row: BookRow) => void
   onAddEmptyRow:    () => void
 }
@@ -59,7 +60,7 @@ export function DataTable({
                 borderRight: '1px solid rgba(255,255,255,0.08)',
                 borderBottom: '2px solid var(--border)',
               }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1, textAlign: 'center' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1, textAlign: 'center' }}>
                   {col.l}
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent)', fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)', lineHeight: 1, marginTop: 3, textAlign: 'center' }}>
@@ -76,8 +77,8 @@ export function DataTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, rowIdx) => {
-            const rowLocked = isRowLocked(rowIdx)
+          {rows.map((row) => {
+            const rowLocked = isRowLocked(row)
             const isMatch   = isFiltering
 
             return (
@@ -115,6 +116,7 @@ export function DataTable({
                     <button
                       onClick={() => onOpenRowHistory(row)}
                       title="Riwayat baris ini"
+                      aria-label={`Riwayat baris ${row.no}`}
                       style={{
                         width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                         borderRadius: 6, border: 'none', background: 'transparent',
@@ -128,8 +130,10 @@ export function DataTable({
                     {/* Lock per baris */}
                     {!isBookLocked && (
                       <button
-                        onClick={() => onToggleRowLock(rowIdx)}
+                        onClick={() => onToggleRowLock(row)}
                         title={rowLocked ? 'Buka kunci baris' : 'Kunci baris'}
+                        aria-label={rowLocked ? `Buka kunci baris ${row.no}` : `Kunci baris ${row.no}`}
+                        aria-pressed={rowLocked}
                         style={{
                           width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                           borderRadius: 6, border: 'none', flexShrink: 0,
@@ -148,6 +152,7 @@ export function DataTable({
                       <button
                         onClick={() => onRequestDelete(row)}
                         title="Hapus baris ini"
+                        aria-label={`Hapus baris ${row.no}`}
                         style={{
                           width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                           borderRadius: 6, border: 'none', background: 'transparent',

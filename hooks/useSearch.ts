@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────
 
 import { useState, useMemo, useCallback } from 'react'
-import type { BookRow, ColDef } from '@/types'
+import type { BookRow, ColDef, HighlightPart } from '@/types'
 
 export interface SearchResult {
   row: BookRow
@@ -21,10 +21,7 @@ export interface UseSearchReturn {
   highlightText: (text: string) => HighlightPart[]
 }
 
-export interface HighlightPart {
-  text: string
-  highlight: boolean
-}
+export type { HighlightPart }
 
 // ── Normalize untuk case-insensitive + strip spasi ekstra ──
 function normalize(s: string): string {

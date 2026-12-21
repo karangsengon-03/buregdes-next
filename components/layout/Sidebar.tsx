@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────
 
 import { useEffect } from 'react'
+import { useDialogA11y } from '@/hooks/useDialogA11y'
 import Image from 'next/image'
 import { useRouter, usePathname } from 'next/navigation'
 import {
@@ -27,19 +28,13 @@ interface SidebarProps {
 }
 
 export function Sidebar({ open, onClose }: SidebarProps) {
-  const { activeBook, setActiveBook, activeYear, setActiveYear } = useApp()
+  const { activeBook, setActiveBook, activeYear, setActiveYear, requestModal } = useApp()
   const { user, logout } = useAuth()
   const router   = useRouter()
   const pathname = usePathname()
 
-  // Tutup dengan Escape
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) onClose()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [open, onClose])
+  // Fokus terperangkap di sidebar saat terbuka, Escape menutup, fokus kembali ke pemicu
+  const panelRef = useDialogA11y(open, onClose)
 
   // Cegah scroll body saat sidebar terbuka
   useEffect(() => {
@@ -52,6 +47,12 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     // Kalau sedang di halaman selain /app, kembali ke /app
     if (pathname !== ROUTES.APP) router.push(ROUTES.APP)
     onClose()
+  }
+
+  // Modal Export/Print hidup di halaman /app → pindah dulu bila sedang di halaman lain
+  const openModal = (m: 'print' | 'export') => {
+    if (pathname !== ROUTES.APP) router.push(ROUTES.APP)
+    requestModal(m)
   }
 
   const handleSettings = () => {
@@ -85,8 +86,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
       {/* Panel */}
       <aside
+        ref={panelRef}
         className="will-animate"
+        role="dialog"
+        aria-modal={open}
         aria-label="Sidebar navigasi"
+        tabIndex={-1}
+        inert={!open}
         style={{
           position: 'fixed', left: 0, top: 0, bottom: 0, zIndex: Z.OVERLAY_PANEL,
           width: 288, maxWidth: '88vw',
@@ -133,7 +139,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             {/* Teks brand */}
             <div>
               <p style={{
-                fontSize: 9, fontWeight: 700, letterSpacing: '0.12em',
+                fontSize: 11, fontWeight: 700, letterSpacing: '0.12em',
                 color: 'var(--text-muted)', margin: 0,
                 textTransform: 'uppercase',
               }}>
@@ -147,7 +153,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                   BuRegDes Next
                 </h2>
                 <span style={{
-                  fontSize: 10, fontWeight: 600,
+                  fontSize: 11, fontWeight: 600,
                   color: 'var(--accent)',
                   fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
                 }}>
@@ -180,7 +186,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           flexShrink: 0,
         }}>
           <p style={{
-            fontSize: 9, fontWeight: 700, letterSpacing: '0.1em',
+            fontSize: 11, fontWeight: 700, letterSpacing: '0.1em',
             color: 'var(--sidebar-fg-muted)', margin: '0 0 6px',
             textTransform: 'uppercase',
           }}>
@@ -225,7 +231,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <div style={{ flex: 1, overflowY: 'auto', padding: '8px 0' }}>
           <p style={{
             padding: '8px 16px 6px',
-            fontSize: 9, fontWeight: 700, letterSpacing: '0.1em',
+            fontSize: 11, fontWeight: 700, letterSpacing: '0.1em',
             color: 'var(--sidebar-fg-muted)', textTransform: 'uppercase', margin: 0,
           }}>
             Pilih Buku
@@ -265,7 +271,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{
                     fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)',
-                    fontSize: 10, fontWeight: 700,
+                    fontSize: 11, fontWeight: 700,
                     color: isActive ? 'var(--accent)' : 'var(--sidebar-fg-muted)',
                     margin: '0 0 1px',
                   }}>
@@ -291,7 +297,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
           {/* ── Section: DOKUMEN & DATA ── */}
           <p style={{
-            fontSize: 9, fontWeight: 700, letterSpacing: '0.10em',
+            fontSize: 11, fontWeight: 700, letterSpacing: '0.10em',
             color: 'var(--sidebar-fg-muted)', margin: '8px 16px 4px',
             textTransform: 'uppercase',
           }}>
@@ -301,7 +307,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           {/* Cetak — dispatch custom event, page.tsx yang buka modal dengan data lengkap */}
           <button
             onClick={() => {
-              window.dispatchEvent(new CustomEvent('buregdes:openPrint'))
+              openModal('print')
               onClose()
             }}
             aria-label="Cetak buku aktif"
@@ -332,7 +338,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           {/* Export / Backup — dispatch custom event */}
           <button
             onClick={() => {
-              window.dispatchEvent(new CustomEvent('buregdes:openExport'))
+              openModal('export')
               onClose()
             }}
             aria-label="Export dan backup data"

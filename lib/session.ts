@@ -158,3 +158,46 @@ export function getTheme(): 'dark' | 'light' {
 export function setTheme(theme: 'dark' | 'light'): void {
   localStorage.setItem('brTheme', theme)
 }
+
+// ── Label desa untuk layar login (sebelum autentikasi) ─────────────
+// Rules RTDB menolak baca `desaInfo` sebelum login, jadi layar login TIDAK
+// bisa membaca nama desa dari database. Sumber yang dipakai (berurutan):
+//   1. cache localStorage yang ditulis setelah login pertama (rememberDesaLabel)
+//   2. env build NEXT_PUBLIC_DESA_NAMA / _KECAMATAN / _KABUPATEN (isi di Vercel,
+//      satu deployment per desa)
+//   3. kosong → UI menampilkan teks netral
+export interface DesaLabel { desa: string; kecamatan: string; kabupaten: string }
+
+const DESA_KEY = 'brDesaLabel'
+
+export function getDesaLabel(): DesaLabel {
+  const fromEnv: DesaLabel = {
+    desa:      process.env.NEXT_PUBLIC_DESA_NAMA      ?? '',
+    kecamatan: process.env.NEXT_PUBLIC_DESA_KECAMATAN ?? '',
+    kabupaten: process.env.NEXT_PUBLIC_DESA_KABUPATEN ?? '',
+  }
+  if (typeof window === 'undefined') return fromEnv
+  try {
+    const raw = localStorage.getItem(DESA_KEY)
+    if (raw) {
+      const c = JSON.parse(raw) as Partial<DesaLabel>
+      if (c.desa) {
+        return {
+          desa:      String(c.desa),
+          kecamatan: String(c.kecamatan ?? ''),
+          kabupaten: String(c.kabupaten ?? ''),
+        }
+      }
+    }
+  } catch { /* cache rusak → pakai env */ }
+  return fromEnv
+}
+
+export function rememberDesaLabel(label: DesaLabel): void {
+  if (typeof window === 'undefined' || !label.desa) return
+  try {
+    localStorage.setItem(DESA_KEY, JSON.stringify({
+      desa: label.desa, kecamatan: label.kecamatan, kabupaten: label.kabupaten,
+    }))
+  } catch { /* abaikan */ }
+}

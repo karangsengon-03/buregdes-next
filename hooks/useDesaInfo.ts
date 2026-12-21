@@ -16,7 +16,8 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { db } from '@/lib/firebase'
-import { ref, onValue, update, off } from 'firebase/database'
+import { ref, onValue, update } from 'firebase/database'
+import { rememberDesaLabel } from '@/lib/session'
 import type { DesaInfo } from '@/types'
 import { createLogger } from '@/lib/logger'
 
@@ -49,7 +50,9 @@ export function useDesaInfo(): UseDesaInfoReturn {
       infoRef,
       (snap) => {
         if (snap.exists()) {
-          setDesaInfo({ ...DEFAULT_DESA_INFO, ...(snap.val() as DesaInfo) })
+          const info = { ...DEFAULT_DESA_INFO, ...(snap.val() as DesaInfo) }
+          setDesaInfo(info)
+          rememberDesaLabel(info) // dipakai layar login (yang tidak boleh baca RTDB sebelum login)
         } else {
           setDesaInfo(DEFAULT_DESA_INFO)
         }
@@ -61,10 +64,10 @@ export function useDesaInfo(): UseDesaInfoReturn {
       }
     )
 
-    return () => {
-      off(infoRef)
-      unsub()
-    }
+    // PENTING: hanya `unsub()` — JANGAN memanggil off(infoRef). off() tanpa
+    // callback melepas SEMUA listener di path itu (termasuk milik Header yang
+    // tetap ter-mount), sehingga nama desa di Header berhenti ter-update.
+    return () => unsub()
   }, [])
 
   const updateDesaInfo = useCallback(async (data: Partial<DesaInfo>) => {

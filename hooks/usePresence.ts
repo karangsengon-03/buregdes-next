@@ -3,7 +3,8 @@
 // BuRegDes Next — usePresence hook (Session 8 Fixed)
 // Multi-user presence via RTDB .info/connected
 // Path: /presence/{uid} → { name, uid, online, lastSeen }
-// Rules: ".read": "auth != null", ".write": "auth != null"
+// Rules: akses dibatasi whitelist UID (lihat database.rules.json) — akun di luar
+// whitelist tidak bisa membaca/menulis presence.
 //
 // Fase audit 2026-08: sebelumnya effect ini punya dependency
 // array kosong ([]) tapi langsung membaca auth.currentUser di

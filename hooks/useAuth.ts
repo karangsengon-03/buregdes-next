@@ -3,7 +3,8 @@
 // BuRegDes Next — useAuth Hook
 // ─────────────────────────────────────────────
 
-import { useState, useEffect } from 'react'
+import { createContext, createElement, useContext, useState, useEffect } from 'react'
+import type { ReactNode } from 'react'
 import {
   signInWithEmailAndPassword,
   signOut,
@@ -37,7 +38,7 @@ function friendlyError(code: string): string {
   return map[code] || 'Gagal masuk. Silakan coba lagi.'
 }
 
-export function useAuth() {
+function useAuthState() {
   const [user, setUser]         = useState<User | null>(null)
   const [status, setStatus]     = useState<AuthStatus>('loading')
   const [error, setError]       = useState<string>('')
@@ -129,4 +130,23 @@ export function useAuth() {
   }
 
   return { user, status, error, isLoading, login, lanjut, gantiAkun, logout }
+}
+
+// ── Satu instance untuk seluruh aplikasi ──────────────────────────
+// Sebelumnya setiap pemanggil useAuth() (AppShell, Sidebar, login,
+// usePresence) membuat listener onAuthStateChanged + state sendiri.
+// Sekarang state dipegang AuthProvider (dipasang sekali di root layout).
+type AuthValue = ReturnType<typeof useAuthState>
+
+const AuthContext = createContext<AuthValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const value = useAuthState()
+  return createElement(AuthContext.Provider, { value }, children)
+}
+
+export function useAuth(): AuthValue {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth harus dipakai di dalam <AuthProvider>')
+  return ctx
 }

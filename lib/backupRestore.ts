@@ -22,9 +22,19 @@
 //      mengandalkan pemanggil sudah validasi) lalu baru menulis.
 //      Melempar error kalau payload tidak valid, dengan pesan yang
 //      menyebutkan masalah spesifik.
+//
+// v1.3.0 (perbaikan audit):
+//   • Tahun di file (`_meta.year`) HARUS sama dengan tahun aktif — file TA2024
+//     tidak lagi bisa menimpa TA2026 tanpa disadari (error pemblokir).
+//   • Sebelum menimpa, backup pengaman tahun tersebut otomatis diunduh
+//     (BuRegDes_SEBELUM-RESTORE_…json) — kalau gagal membaca data, restore dibatalkan.
+//   • Semua buku + desaInfo ditulis dalam SATU update() multi-path → atomik
+//     (semua berhasil atau tidak sama sekali), tidak ada keadaan campuran.
+//   • desaInfo dari file disaring: hanya 5 kunci dikenal, nilai string ≤ 100 karakter.
+//   • restoreJSON menolak file yang punya error apa pun (konsisten dengan UI).
 // ─────────────────────────────────────────────
 
-import { ref, get, set } from 'firebase/database'
+import { ref, get, update } from 'firebase/database'
 import { database }       from '@/lib/firebase'
 import { BOOKS }          from '@/constants/books'
 import { createLogger }   from '@/lib/logger'
@@ -43,7 +53,7 @@ const VALID_BOOK_IDS = new Set(BOOKS.map(b => b.id))
  * Download snapshot `data/{year}` + `desaInfo` ke file JSON lokal.
  * File: BuRegDes_backup_{year}_{timestamp}.json
  */
-export async function backupJSON(year: string): Promise<void> {
+export async function backupJSON(year: string, opts: { prefix?: string } = {}): Promise<void> {
   // Ambil data tahun + desaInfo secara paralel
   const [snapData, snapDesa] = await Promise.all([
     get(ref(database, `data/${year}`)),
@@ -70,7 +80,7 @@ export async function backupJSON(year: string): Promise<void> {
   const ts      = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}`
   const link    = document.createElement('a')
   link.href     = url
-  link.download = `BuRegDes_backup_TA${year}_${ts}.json`
+  link.download = `${opts.prefix ?? 'BuRegDes_backup'}_TA${year}_${ts}.json`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
@@ -112,11 +122,25 @@ export interface ValidationResult {
   meta: { version?: number; year?: string; exportedAt?: string; source?: string } | null
 }
 
+const DESA_KEYS = ['desa', 'kecamatan', 'kabupaten', 'provinsi', 'tahun'] as const
+const DESA_MAX_LEN = 100
+
+/** Saring desaInfo dari file: hanya kunci dikenal, nilai string ≤ 100 karakter. null = tidak ada yang valid. */
+export function sanitizeDesaInfo(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const out: Record<string, string> = {}
+  for (const k of DESA_KEYS) {
+    const v = (raw as Record<string, unknown>)[k]
+    if (typeof v === 'string' && v.length <= DESA_MAX_LEN) out[k] = v
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
 /**
  * Baca & periksa isi file backup TANPA menulis apa pun ke RTDB.
  * Dipanggil dari UI sebelum menampilkan dialog konfirmasi restore.
  */
-export async function validateBackupPayload(file: File): Promise<ValidationResult> {
+export async function validateBackupPayload(file: File, expectedYear?: string): Promise<ValidationResult> {
   const issues: ValidationIssue[] = []
   const preview: BackupPreview[]  = []
 
@@ -155,6 +179,13 @@ export async function validateBackupPayload(file: File): Promise<ValidationResul
     issues.push({ level: 'error', message: `File dibuat dengan format backup versi ${meta.version}, lebih baru dari yang didukung aplikasi ini (versi ${CURRENT_BACKUP_VERSION}). Perbarui aplikasi dulu sebelum restore file ini.` })
   }
 
+  // ── tahun backup vs tahun aktif ──
+  if (expectedYear !== undefined && meta && meta.year !== undefined && String(meta.year) !== expectedYear) {
+    issues.push({ level: 'error', message: `File ini adalah backup TA ${meta.year}, sedangkan tahun aktif TA ${expectedYear}. Ganti tahun aktif ke ${meta.year} di Sidebar (atau pilih file backup yang sesuai) supaya data tahun lain tidak tertimpa.` })
+  } else if (expectedYear !== undefined && (!meta || meta.year === undefined)) {
+    issues.push({ level: 'warning', message: `File tidak mencantumkan tahun. Pastikan file ini memang untuk TA ${expectedYear} — isi TA ${expectedYear} akan ditimpa.` })
+  }
+
   // ── tableData per buku ──
   const tableData = payload.data?.tableData
   if (!tableData || typeof tableData !== 'object' || Array.isArray(tableData)) {
@@ -186,7 +217,8 @@ export async function validateBackupPayload(file: File): Promise<ValidationResul
   }
 
   // ── desaInfo (opsional, tidak fatal kalau tidak ada) ──
-  const hasDesaInfo = !!(payload.desaInfo && typeof payload.desaInfo === 'object' && !Array.isArray(payload.desaInfo))
+  const cleanDesa = sanitizeDesaInfo(payload.desaInfo)
+  const hasDesaInfo = cleanDesa !== null
   if (payload.desaInfo !== undefined && !hasDesaInfo) {
     issues.push({ level: 'warning', message: 'Info desa di file tidak berformat benar dan akan diabaikan (tidak ditulis).' })
   }
@@ -196,59 +228,60 @@ export async function validateBackupPayload(file: File): Promise<ValidationResul
 }
 
 /**
- * Baca file JSON backup → tulis ulang ke RTDB.
- * Hanya menulis `data/{year}/tableData` dan `desaInfo`.
- * Tidak menyentuh path lain (sheetLocks, masterHash, history, dll).
+ * Baca file JSON backup → tulis ulang ke RTDB (ATOMIK, satu update multi-path).
+ * Hanya menulis `data/{year}/tableData/{buku}` dan `desaInfo`.
+ * Tidak menyentuh path lain (sheetLocks, masterHash, audit, dll).
  *
- * Melakukan validasi ulang sebelum menulis (defense in depth) —
- * tidak mengandalkan pemanggil sudah memanggil validateBackupPayload.
- * Buku dengan data tidak valid DILEWATI (bukan menggagalkan seluruh
- * proses), konsisten dengan preview yang ditampilkan ke user.
+ * Urutan: validasi (termasuk cocok-tidaknya tahun) → backup pengaman otomatis
+ * → tulis. Error apa pun pada validasi membatalkan seluruh restore.
  */
 export async function restoreJSON(file: File, year: string): Promise<RestoreResult> {
-  const validation = await validateBackupPayload(file)
+  const validation = await validateBackupPayload(file, year)
   const fatalIssues = validation.issues.filter(i => i.level === 'error')
-  if (fatalIssues.length > 0 && validation.preview.length === 0) {
-    throw new Error(fatalIssues.map(i => i.message).join(' '))
+  if (fatalIssues.length > 0 || validation.preview.length === 0) {
+    throw new Error(
+      fatalIssues.length > 0
+        ? fatalIssues.map(i => i.message).join(' ')
+        : 'File tidak berisi data buku yang bisa direstore.',
+    )
   }
 
   const text    = await file.text()
   const payload = JSON.parse(text) as RawBackupPayload
 
-  const result: RestoreResult = {
-    year,
-    booksRestored: [],
-    desaInfo: false,
+  // Backup pengaman: unduh kondisi SAAT INI sebelum ditimpa. Kalau gagal membaca → batal.
+  try {
+    await backupJSON(year, { prefix: 'BuRegDes_SEBELUM-RESTORE' })
+  } catch (err) {
+    log.error('Backup pengaman sebelum restore gagal', err)
+    throw new Error('Gagal membuat backup pengaman sebelum restore (koneksi bermasalah?) — restore dibatalkan, data tidak diubah.')
   }
 
-  // ── Tulis tableData — hanya buku yang lolos validasi (ada di preview) ──
+  const result: RestoreResult = { year, booksRestored: [], desaInfo: false }
+  const updates: Record<string, unknown> = {}
+
   const validBookIds = new Set(validation.preview.map(p => p.bookId))
   const tableData = payload.data?.tableData
   if (tableData && typeof tableData === 'object') {
     for (const [bookId, rows] of Object.entries(tableData)) {
-      if (!validBookIds.has(bookId)) continue // dilewati — sudah ditandai saat validasi
+      if (!validBookIds.has(bookId)) continue
       const rowList = Array.isArray(rows) ? rows : Object.values(rows as Record<string, unknown>)
-      try {
-        await set(ref(database, `data/${year}/tableData/${bookId}`), rowList)
-        result.booksRestored.push(bookId)
-      } catch (err) {
-        log.error('Gagal menulis tableData saat restore', { bookId, err })
-        throw new Error(`Gagal menulis data buku "${bookId}" ke database — proses dihentikan. Buku sebelumnya (jika ada) sudah tertulis.`)
-      }
+      updates[`data/${year}/tableData/${bookId}`] = rowList
+      result.booksRestored.push(bookId)
     }
   }
 
-  // ── Tulis desaInfo ───────────────────────────
-  if (validation.hasDesaInfo && payload.desaInfo) {
-    try {
-      await set(ref(database, 'desaInfo'), payload.desaInfo)
-      result.desaInfo = true
-    } catch (err) {
-      log.error('Gagal menulis desaInfo saat restore', err)
-      // Tidak fatal — data buku sudah berhasil, desaInfo gagal ditulis
-      // tetap dilaporkan ke pemanggil lewat result.desaInfo=false
-    }
+  const cleanDesa = sanitizeDesaInfo(payload.desaInfo)
+  if (cleanDesa) {
+    for (const [k, v] of Object.entries(cleanDesa)) updates[`desaInfo/${k}`] = v
+    result.desaInfo = true
   }
 
+  try {
+    await update(ref(database), updates)
+  } catch (err) {
+    log.error('Gagal menulis restore (atomik)', err)
+    throw new Error('Gagal menulis data ke database — tidak ada data yang berubah (penulisan atomik). Coba lagi.')
+  }
   return result
 }
