@@ -17,11 +17,19 @@ const rows: BookRow[] = [
   { _id: '0', no: 1, tglDitetapkan: '2026-01-15' },
   { _id: '1', no: 2, tglDitetapkan: '20/01/2026' },
   { _id: '2', no: 3, tglDitetapkan: '2026-10-02' },
-  { _id: '3', no: 4, tglDitetapkan: '' },
+  { _id: '3', no: 4, tglDitetapkan: 'belum ada' },
   { _id: '4', no: 5, tglDitetapkan: '2025-12-31' },
 ]
 
 describe('BookStats', () => {
+  it('baris kosong (belum diisi) tidak masuk Total entri, grafik, maupun catatan "tanpa tanggal"', () => {
+    const withEmpty: BookRow[] = [...rows, { _id: '5', no: 6 }, { _id: '6', no: 7, tglDitetapkan: '' }]
+    const { container } = render(<BookStats rows={withEmpty} cols={a1.cols} year="2026" lockedCount={0} />)
+    expect(container.querySelectorAll('.rg-cd:not(.rg-cht)')[0].querySelector('b')?.textContent).toBe('5')
+    expect(container.querySelector('.rg-note')?.textContent).toContain('1 entri tanpa tanggal terbaca')
+  })
+
+
   it('kartu Total entri dan Terkunci (tanpa "Data lengkap")', () => {
     const { container } = render(<BookStats rows={rows} cols={a1.cols} year="2026" lockedCount={2} />)
     const cards = container.querySelectorAll('.rg-cd:not(.rg-cht)')

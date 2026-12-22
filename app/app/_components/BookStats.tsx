@@ -12,6 +12,7 @@
 // Buku tanpa kolom date → grafik disembunyikan.
 // ─────────────────────────────────────────────
 
+import { isRowFilled } from '@/lib/rows'
 import { useMemo } from 'react'
 import type { BookColumn, BookRow } from '@/types'
 import {
@@ -27,7 +28,9 @@ interface BookStatsProps {
   now?:        Date
 }
 
-export function BookStats({ rows, cols, year, lockedCount, now }: BookStatsProps) {
+export function BookStats({ rows: allRows, cols, year, lockedCount, now }: BookStatsProps) {
+  // Baris kosong (baru ditambahkan, belum diisi) bukan entri — tidak masuk total maupun grafik.
+  const rows = useMemo(() => allRows.filter(isRowFilled), [allRows])
   const dateCol = useMemo(() => pickPrimaryDateColumn(cols), [cols])
   const counts  = useMemo(
     () => (dateCol ? countEntriesByMonth(rows, dateCol.k, year) : null),

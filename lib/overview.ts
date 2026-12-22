@@ -21,6 +21,7 @@
 // ─────────────────────────────────────────────
 
 import type { BookColumn, BookRow } from '@/types'
+import { isRowFilled } from '@/lib/rows'
 
 export const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] as const
 
@@ -156,7 +157,7 @@ export function aggregateMonthly(
   let otherYear = 0
   const booksWithoutDate: string[] = []
   for (const book of books) {
-    const rows = rowsByBook[book.id] ?? []
+    const rows = (rowsByBook[book.id] ?? []).filter(isRowFilled)   // baris kosong bukan entri
     const dateCol = pickPrimaryDateColumn(book.cols)
     if (!dateCol) {
       if (rows.length > 0) booksWithoutDate.push(book.id)
@@ -174,21 +175,20 @@ export function aggregateMonthly(
 }
 
 /**
- * Jumlah baris terkunci per buku. Kunci buku aktif (hanya A.1–A.4) = seluruh
- * baris buku itu; selain itu hitung kunci per-baris pada indeks 0..n-1
- * (definisi yang sama dengan bookView.countLockedRows di halaman buku).
+ * Jumlah baris BERISI yang terkunci per buku. Kunci buku aktif (hanya A.1–A.4) = seluruh
+ * baris berisi buku itu; selain itu hitung kunci per-baris (definisi yang sama dengan
+ * bookView.countLockedRows di halaman buku).
  */
 export function lockedCountsByBook(
-  counts: Record<string, number>, bookIds: readonly string[], globalLocked: boolean,
-  rowLockedAt: (bookId: string, rowIdx: number) => boolean,
+  rowsByBook: Record<string, BookRow[]>, bookIds: readonly string[], globalLocked: boolean,
+  isRowLocked: (bookId: string, row: BookRow) => boolean,
 ): Record<string, number> {
   const out: Record<string, number> = {}
   for (const id of bookIds) {
-    const n = counts[id] ?? 0
-    if (globalLocked && LOCKABLE_BOOK_IDS.includes(id)) { out[id] = n; continue }
-    let locked = 0
-    for (let i = 0; i < n; i++) if (rowLockedAt(id, i)) locked++
-    out[id] = locked
+    const filled = (rowsByBook[id] ?? []).filter(isRowFilled)   // baris kosong tidak dihitung
+    out[id] = globalLocked && LOCKABLE_BOOK_IDS.includes(id)
+      ? filled.length
+      : filled.filter(r => isRowLocked(id, r)).length
   }
   return out
 }

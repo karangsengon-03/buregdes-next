@@ -11,6 +11,8 @@
 // Penghitungan sama dengan useBookData: Object.keys(snapshot[bookId]).
 // ─────────────────────────────────────────────
 
+import { isRowFilled } from '@/lib/rows'
+
 export type BookCounts = Record<string, number>
 
 /** Murni (diuji): snapshot tableData → jumlah entri per bookId. */
@@ -19,7 +21,10 @@ export function countRowsByBook(raw: unknown, bookIds: readonly string[]): BookC
   const data = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   for (const id of bookIds) {
     const book = data[id]
-    out[id] = book && typeof book === 'object' ? Object.keys(book).length : 0
+    // Hanya baris BERISI yang dihitung (baris kosong yang baru ditambahkan bukan entri).
+    out[id] = book && typeof book === 'object'
+      ? Object.values(book as Record<string, unknown>).filter(isRowFilled).length
+      : 0
   }
   return out
 }

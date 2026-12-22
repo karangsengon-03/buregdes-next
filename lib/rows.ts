@@ -6,6 +6,24 @@
 
 import type { BookRow } from '@/types'
 
+/** Field yang BUKAN isian pengguna: id internal, nomor urut (otomatis), rowUid. */
+const NON_CONTENT_KEYS = new Set(['_id', 'no', 'rowUid'])
+
+/**
+ * Baris "berisi" = minimal satu kolom isian (selain No/rowUid) terisi teks/angka bukan-kosong.
+ * Baris yang baru ditambahkan tapi belum diisi TIDAK dihitung sebagai entri dan tidak ikut
+ * "Kunci Semua Baris".
+ */
+export function isRowFilled(row: unknown): boolean {
+  if (!row || typeof row !== 'object') return false
+  for (const [k, v] of Object.entries(row as Record<string, unknown>)) {
+    if (NON_CONTENT_KEYS.has(k)) continue
+    if (typeof v === 'number') return true
+    if (typeof v === 'string' && v.trim() !== '') return true
+  }
+  return false
+}
+
 /** Id acak pendek untuk rowUid — unik di konteks satu buku/tahun. Selalu diawali huruf "r" (kunci kunci-baris lama murni angka). */
 export function makeRowUid(): string {
   return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`

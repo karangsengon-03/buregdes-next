@@ -5,7 +5,7 @@
 //
 // Langkah:
 //  1. Baris lama yang belum punya rowUid diberi rowUid (transaksi atomik per buku).
-//  2. Semua baris dikunci dengan kunci `${bookId}__${rowUid}`.
+//  2. Semua baris yang BERISI (minimal satu kolom isian terisi) dikunci; baris kosong dilewati, dengan kunci `${bookId}__${rowUid}`.
 //  3. Kunci lama berbasis posisi (`A1__3`) dibuang — sudah tidak dipakai & tidak lagi dapat
 //     dipercaya (pernah bergeser saat baris dihapus).
 // Ditulis lewat SATU update multi-path (atomik di sisi server).
@@ -14,7 +14,7 @@
 import { ref, get, update, runTransaction } from 'firebase/database'
 import { db } from '@/lib/firebase'
 import { BOOKS } from '@/constants/books'
-import { parseRows, backfillRowUids } from '@/lib/rows'
+import { parseRows, backfillRowUids, isRowFilled } from '@/lib/rows'
 import { lockKey, isLegacyLockKey } from '@/lib/lockKeys'
 
 export interface LockAllResult {
@@ -34,7 +34,7 @@ export function planLockAll(
   for (const [bookId, rows] of Object.entries(rowsByBook)) {
     perBook[bookId] = 0
     for (const r of rows) {
-      if (!r.rowUid) continue
+      if (!r.rowUid || !isRowFilled(r)) continue   // baris kosong (belum diisi) tidak ikut dikunci
       updates[lockKey(bookId, r.rowUid)] = true
       perBook[bookId]++
       locked++

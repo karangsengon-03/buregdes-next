@@ -10,6 +10,7 @@
 // ─────────────────────────────────────────────
 
 import type { BookColumn, BookRow } from '@/types'
+import { isRowFilled } from '@/lib/rows'
 import type { HistoryEntry } from '@/hooks/useHistory'
 
 export type LockFilter = 'all' | 'locked'
@@ -49,9 +50,11 @@ export function filterByLock(
 export function countLockedRows(
   allRows: BookRow[], bookLocked: boolean, rowLockedAt: (origIdx: number) => boolean,
 ): number {
-  if (bookLocked) return allRows.length
   let n = 0
-  for (let i = 0; i < allRows.length; i++) if (rowLockedAt(i)) n++
+  for (let i = 0; i < allRows.length; i++) {
+    if (!isRowFilled(allRows[i])) continue          // baris kosong tidak dihitung
+    if (bookLocked || rowLockedAt(i)) n++
+  }
   return n
 }
 

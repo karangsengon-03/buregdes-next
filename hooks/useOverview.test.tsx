@@ -47,7 +47,7 @@ describe('OverviewProvider', () => {
 
   it('snapshot masuk → status ready, jumlah per buku (= countRowsByBook), snapshot mentah tersedia', () => {
     render(<OverviewProvider year="2026" bookIds={IDS}><Probe /></OverviewProvider>)
-    const raw = { A1: [{ no: 1 }, { no: 2 }, { no: 3 }], A2: { '0': { no: 1 } }, A5: [{ no: 1 }] }
+    const raw = { A1: [{ no: 1, tentang: 'x' }, { no: 2, tentang: 'x' }, { no: 3, tentang: 'x' }], A2: { '0': { no: 1, tentang: 'x' } }, A5: [{ no: 1, tentang: 'x' }] }
     emit(0, raw)
     expect(last().status).toBe('ready')
     expect(last().bookCounts).toEqual({ A1: 3, A2: 1, A3: 0, A4: 0, A5: 1, A6: 0 })
@@ -73,13 +73,13 @@ describe('OverviewProvider', () => {
       <OverviewProvider year="2026" bookIds={IDS}><Probe tag="1" /><Probe tag="2" /></OverviewProvider>,
     )
     expect(h.calls).toHaveLength(1)
-    emit(0, { A1: [{ no: 1 }] })
+    emit(0, { A1: [{ no: 1, tentang: 'x' }] })
     expect(getAllByText('ready')).toHaveLength(2)
   })
 
   it('ganti tahun: melepas listener lama, memasang yang baru, dan data tahun lama TIDAK tampil', () => {
     const { rerender } = render(<OverviewProvider year="2026" bookIds={IDS}><Probe /></OverviewProvider>)
-    emit(0, { A1: [{ no: 1 }, { no: 2 }] })
+    emit(0, { A1: [{ no: 1, tentang: 'x' }, { no: 2, tentang: 'x' }] })
     expect(last().bookCounts!.A1).toBe(2)
 
     rerender(<OverviewProvider year="2027" bookIds={IDS}><Probe /></OverviewProvider>)
@@ -88,7 +88,7 @@ describe('OverviewProvider', () => {
     expect(h.calls[1].path).toBe('data/2027/tableData')
     expect(last()).toMatchObject({ year: '2027', status: 'loading', bookCounts: null })
 
-    emit(1, { A1: [{ no: 1 }] })
+    emit(1, { A1: [{ no: 1, tentang: 'x' }] })
     expect(last()).toMatchObject({ year: '2027', status: 'ready' })
     expect(last().bookCounts!.A1).toBe(1)
   })
@@ -96,7 +96,7 @@ describe('OverviewProvider', () => {
   it('balasan telat dari tahun lama tidak menimpa tahun aktif', () => {
     const { rerender } = render(<OverviewProvider year="2026" bookIds={IDS}><Probe /></OverviewProvider>)
     rerender(<OverviewProvider year="2027" bookIds={IDS}><Probe /></OverviewProvider>)
-    emit(0, { A1: [{ no: 1 }, { no: 2 }, { no: 3 }] })   // listener 2026 yang sudah dilepas masih memanggil
+    emit(0, { A1: [{ no: 1, tentang: 'x' }, { no: 2, tentang: 'x' }, { no: 3, tentang: 'x' }] })   // listener 2026 yang sudah dilepas masih memanggil
     expect(last()).toMatchObject({ year: '2027', status: 'loading', bookCounts: null })
   })
 

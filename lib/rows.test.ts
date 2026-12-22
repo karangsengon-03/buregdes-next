@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { compactRows, backfillRowUids, nextIndexOf, parseRows, makeRowUid } from './rows'
+import { compactRows, backfillRowUids, nextIndexOf, parseRows, makeRowUid, isRowFilled } from './rows'
 
 describe('rows', () => {
   it('makeRowUid selalu diawali "r" dan unik', () => {
@@ -115,5 +115,19 @@ describe('sub-nomor (200a, 200b, …)', () => {
   it('nextMainNo memakai angka utama terbesar (bukan jumlah baris)', () => {
     expect(nextMainNo({ '0': { no: '1' }, '1': { no: '1a' }, '2': { no: '2' } })).toBe(3)
     expect(nextMainNo({})).toBe(1)
+  })
+})
+
+describe('isRowFilled', () => {
+  it('baris hanya No/rowUid/_id → kosong', () => {
+    expect(isRowFilled({ _id: '0', no: 1, rowUid: 'r1' })).toBe(false)
+    expect(isRowFilled({ no: '200a', rowUid: 'r1', uraian: '', ket: '   ' })).toBe(false)
+  })
+  it('satu kolom isian terisi → berisi (teks atau angka, termasuk 0)', () => {
+    expect(isRowFilled({ no: 1, uraian: 'Undangan' })).toBe(true)
+    expect(isRowFilled({ no: 1, jumlah: 0 })).toBe(true)
+  })
+  it('bukan objek → kosong', () => {
+    for (const v of [null, undefined, 'x', 5, []]) expect(isRowFilled(v)).toBe(false)
   })
 })

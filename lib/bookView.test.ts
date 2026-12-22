@@ -8,7 +8,7 @@ import {
 import type { BookRow } from '@/types'
 import type { HistoryEntry } from '@/hooks/useHistory'
 
-const rows: BookRow[] = [0, 1, 2, 3, 4].map(i => ({ _id: String(i), no: i + 1 }))
+const rows: BookRow[] = [0, 1, 2, 3, 4].map(i => ({ _id: String(i), no: i + 1, tentang: `t${i}` }))
 const map = buildOriginalIndexMap(rows)
 
 describe('K1 — indeks asli', () => {
@@ -57,6 +57,11 @@ describe('filter cepat & hitungan Terkunci', () => {
     expect(countLockedRows(rows, false, lockedAt)).toBe(2)
     expect(countLockedRows(rows, true, () => false)).toBe(5)
     expect(countLockedRows([], true, () => false)).toBe(0)
+  })
+  it('countLockedRows: baris kosong tidak dihitung (kunci buku maupun per-baris)', () => {
+    const withEmpty: BookRow[] = [...rows, { _id: '5', no: 6 }, { _id: '6', no: 7, tentang: '  ' }]
+    expect(countLockedRows(withEmpty, true, () => false)).toBe(5)
+    expect(countLockedRows(withEmpty, false, () => true)).toBe(5)
   })
 })
 

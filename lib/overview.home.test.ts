@@ -9,6 +9,7 @@ import {
   greetingForHour, formatLongDate, pickRecentActivities, countEntriesByMonth, pickPrimaryDateColumn,
 } from '@/lib/overview'
 import type { BookRow } from '@/types'
+import { isRowFilled } from '@/lib/rows'
 
 const IDS = BOOKS.map(b => b.id)
 
@@ -21,12 +22,15 @@ describe('parseBookRows / parseTableData', () => {
     expect(obj.map(r => r._id)).toEqual(['3', '7'])
   })
 
-  it('elemen null/bukan-objek tetap dihitung (jumlah = Object.keys, sama dengan countRowsByBook)', () => {
-    const raw = { A1: [{ no: 1 }, null, { no: 3 }], A2: { '0': 'x' } }
+  it('elemen null/bukan-objek tetap jadi baris (kosong); countRowsByBook hanya menghitung baris BERISI', () => {
+    const raw = { A1: [{ no: 1, tentang: 'a' }, null, { no: 3, tentang: 'c' }], A2: { '0': 'x' } }
     const parsed = parseTableData(raw, IDS)
     const counts = countRowsByBook(raw, IDS)
-    for (const id of IDS) expect(parsed[id].length).toBe(counts[id])
     expect(parsed.A1).toHaveLength(3)
+    expect(parsed.A2).toHaveLength(1)
+    expect(counts.A1).toBe(2)
+    expect(counts.A2).toBe(0)
+    for (const id of IDS) expect(parsed[id].filter(isRowFilled).length).toBe(counts[id])
   })
 
   it('snapshot kosong/tidak valid → setiap buku [] (bukan melempar)', () => {
@@ -51,7 +55,8 @@ describe('aggregateMonthly (semua buku)', () => {
       { no: 1, tglDitetapkan: '2026-01-10' },
       { no: 2, tglDitetapkan: '15/01/2026' },
       { no: 3, tglDitetapkan: '2026-03-02' },
-      { no: 4, tglDitetapkan: '' },            // tak terbaca
+      { no: 4, tglDitetapkan: 'belum ada' },   // tak terbaca
+      { no: 6, tglDitetapkan: '' },            // baris kosong: bukan entri, tidak dihitung
       { no: 5, tglDitetapkan: '2025-12-30' },  // di luar tahun
     ],
     A2: [{ no: 1, tglDitetapkan: '2026-03-20' }],
@@ -66,7 +71,7 @@ describe('aggregateMonthly (semua buku)', () => {
 
   it('melaporkan tanpa-tanggal dan di-luar-tahun TERPISAH; invarian jumlah terjaga', () => {
     const m = aggregateMonthly(rowsByBook, BOOKS, '2026')
-    expect(m.unreadable).toBe(2)   // '' di A1 + 31/02 di A5
+    expect(m.unreadable).toBe(2)   // 'belum ada' di A1 + 31/02 di A5
     expect(m.otherYear).toBe(1)    // 2025-12-30
     expect(m.total).toBe(8)
     expect(m.months.reduce((a, b) => a + b, 0) + m.otherYear + m.unreadable).toBe(m.total)
@@ -82,7 +87,7 @@ describe('aggregateMonthly (semua buku)', () => {
 
   it('buku tanpa kolom tanggal: barisnya dihitung "tanpa tanggal terbaca" dan buku dicatat', () => {
     const books = [{ id: 'X1', cols: [{ k: 'no', l: 'No' }] }, ...BOOKS.slice(0, 1)]
-    const m = aggregateMonthly({ X1: [{ no: 1 }, { no: 2 }], A1: [{ no: 1, tglDitetapkan: '2026-02-01' }] }, books, 2026)
+    const m = aggregateMonthly({ X1: [{ no: 1, a: 'x' }, { no: 2, a: 'y' }], A1: [{ no: 1, tglDitetapkan: '2026-02-01' }] }, books, 2026)
     expect(m.booksWithoutDate).toEqual(['X1'])
     expect(m.unreadable).toBe(2)
     expect(m.months[1]).toBe(1)
@@ -108,24 +113,33 @@ describe('aggregateMonthly (semua buku)', () => {
 })
 
 describe('lockedCountsByBook', () => {
-  const counts = { A1: 4, A2: 3, A3: 0, A4: 2, A5: 5, A6: 1 }
+  const mk = (n: number, prefix: string): BookRow[] =>
+    Array.from({ length: n }, (_, i) => ({ _id: String(i), no: i + 1, rowUid: `${prefix}${i}`, tentang: `x${i}` }))
+  const rowsByBook: Record<string, BookRow[]> = {
+    A1: mk(4, 'a'), A2: mk(3, 'b'), A3: [], A4: mk(2, 'd'), A5: mk(5, 'e'), A6: mk(1, 'f'),
+  }
   const none = () => false
 
   it('kunci buku aktif: seluruh baris A.1–A.4; A.5/A.6 tidak ikut', () => {
-    const out = lockedCountsByBook(counts, IDS, true, none)
-    expect(out).toEqual({ A1: 4, A2: 3, A3: 0, A4: 2, A5: 0, A6: 0 })
+    expect(lockedCountsByBook(rowsByBook, IDS, true, none)).toEqual({ A1: 4, A2: 3, A3: 0, A4: 2, A5: 0, A6: 0 })
   })
 
-  it('tanpa kunci buku: hanya kunci per-baris pada indeks 0..n-1', () => {
-    const locked = new Set(['A1__0', 'A1__3', 'A1__9', 'A5__2'])   // A1__9 di luar jumlah baris
-    const out = lockedCountsByBook(counts, IDS, false, (id, i) => locked.has(`${id}__${i}`))
+  it('tanpa kunci buku: hanya kunci per-baris (berdasar rowUid)', () => {
+    const locked = new Set(['A1__a0', 'A1__a3', 'A1__zzz', 'A5__e2'])   // A1__zzz tidak cocok baris mana pun
+    const out = lockedCountsByBook(rowsByBook, IDS, false, (id, r) => locked.has(`${id}__${r.rowUid}`))
     expect(out).toEqual({ A1: 2, A2: 0, A3: 0, A4: 0, A5: 1, A6: 0 })
   })
 
   it('kunci per-baris A.5 tetap dihitung walau kunci buku aktif (A.5 tidak punya kunci buku)', () => {
-    const out = lockedCountsByBook(counts, IDS, true, (id, i) => id === 'A5' && i === 1)
+    const out = lockedCountsByBook(rowsByBook, IDS, true, (id, r) => id === 'A5' && r.rowUid === 'e1')
     expect(out.A5).toBe(1)
     expect(out.A1).toBe(4)
+  })
+
+  it('baris KOSONG (belum diisi) tidak dihitung, termasuk saat kunci buku aktif', () => {
+    const rb = { ...rowsByBook, A1: [...mk(2, 'a'), { _id: '2', no: 3, rowUid: 'kosong' }] }
+    expect(lockedCountsByBook(rb, IDS, true, none).A1).toBe(2)
+    expect(lockedCountsByBook(rb, IDS, false, () => true).A1).toBe(2)
   })
 
   it('LOCKABLE_BOOK_IDS = A1–A4 (selaras halaman buku)', () => {

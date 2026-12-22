@@ -22,6 +22,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Plus, BookOpen, WifiOff, RefreshCw, SearchX } from 'lucide-react'
 import { useApp }            from '@/contexts/AppContext'
+import { isRowFilled } from '@/lib/rows'
 import { useBookData }       from '@/hooks/useBookData'
 import { useSearch }         from '@/hooks/useSearch'
 import { useHistory, useRowHistory } from '@/hooks/useHistory'
@@ -390,6 +391,8 @@ export default function AppPage() {
     () => countLockedRows(rows, isBookLocked, rowLockedAt),
     [rows, isBookLocked, rowLockedAt],
   )
+  // Jumlah entri = baris yang BERISI (baris kosong yang baru ditambahkan belum dihitung).
+  const filledCount = useMemo(() => rows.filter(isRowFilled).length, [rows])
   // Pencarian ATAU filter aktif → bar tambah disembunyikan
   const isNarrowed = isFiltering || lockFilter !== 'all'
   const titleKey   = useMemo(() => pickTitleColumn(activeBook.cols)?.k, [activeBook.cols])
@@ -530,7 +533,7 @@ export default function AppPage() {
         <BookHeader
           book={activeBook}
           year={activeYear}
-          count={isLoading || isError ? null : rows.length}
+          count={isLoading || isError ? null : filledCount}
           viewMode={viewMode}
           onSetViewMode={handleSetViewMode}
           onOpenHistory={() => { setRowHistTarget(null); setHistOpen(true) }}
@@ -557,7 +560,7 @@ export default function AppPage() {
               query={query}
               onQueryChange={setSearchQuery}
               inputRef={searchRef}
-              count={isNarrowed ? { shown: displayRows.length, total: totalRows } : null}
+              count={isNarrowed ? { shown: displayRows.length, total: filledCount } : null}
               filter={lockFilter}
               onFilterChange={setLockFilter}
             />

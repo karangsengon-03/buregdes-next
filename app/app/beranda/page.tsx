@@ -66,13 +66,10 @@ export default function BerandaPage() {
   )
   const lockedBy = useMemo(
     // Kunci baris berbasis rowUid → status dicari lewat baris pada posisi i di buku itu.
-    () => (bookCounts
-      ? lockedCountsByBook(
-          bookCounts, BOOK_IDS, isGlobalLocked,
-          (id, i) => isRowLocked(id, rowsByBook?.[id]?.[i]?.rowUid),
-        )
+    () => (rowsByBook
+      ? lockedCountsByBook(rowsByBook, BOOK_IDS, isGlobalLocked, (id, row) => isRowLocked(id, row.rowUid))
       : null),
-    [bookCounts, isGlobalLocked, isRowLocked, rowsByBook],
+    [rowsByBook, isGlobalLocked, isRowLocked],
   )
 
   const totalEntries = bookCounts ? sum(BOOK_IDS.map(id => bookCounts[id] ?? 0)) : null

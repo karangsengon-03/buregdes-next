@@ -42,7 +42,7 @@ const COUNTS = { A1: 4, A2: 3, A3: 0, A4: 2, A5: 5, A6: 1 }
 const RAW_TABLE = {
   A1: [
     { no: 1, tglDitetapkan: '2026-01-10' }, { no: 2, tglDitetapkan: '15/01/2026' },
-    { no: 3, tglDitetapkan: '2026-03-02' }, { no: 4, tglDitetapkan: '' },
+    { no: 3, tglDitetapkan: '2026-03-02' }, { no: 4, tglDitetapkan: 'belum ada' },
   ],
   A2: [{ no: 1, tglDitetapkan: '2025-12-30' }, { no: 2, tglDitetapkan: '2026-03-20' }, { no: 3, tglDitetapkan: '2026-10-01' }],
   A4: [{ no: 1, tglDitetapkan: '2026-10-05' }, { no: 2, tglDitetapkan: '2026-10-09' }],

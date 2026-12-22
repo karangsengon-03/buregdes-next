@@ -161,11 +161,11 @@ describe('Fase 7 (lanjutan) — judul README dan kesamaan prototype', () => {
     expect(read('README.md').split('\n').slice(0, 5).join('\n')).toContain('sebelumnya bernama BuRegDes Next')
   })
 
-  it('judul halaman buku di HP: blok judul min-height 80px, isi di tengah, h1 maks. 2 baris (= prototype .pt)', () => {
+  it('judul halaman buku di HP: blok judul min-height 56px (dirapatkan v2.1; semula 80px = prototype), isi di tengah, h1 maks. 2 baris', () => {
     const css = stripCss(read('app/globals.css'))
     const mobile = css.slice(css.indexOf('@media (max-width: 699px) {\n  .rg-pa'))
     const block = mobile.slice(0, mobile.indexOf('@media (min-width: 700px)'))
-    expect(block).toMatch(/\.rg-pt\s*\{[^}]*min-height:\s*80px;[^}]*justify-content:\s*center/)
+    expect(block).toMatch(/\.rg-pt\s*\{[^}]*min-height:\s*56px;[^}]*justify-content:\s*center/)
     expect(block).toMatch(/\.rg-pt h1\s*\{[^}]*-webkit-line-clamp:\s*2/)
   })
 

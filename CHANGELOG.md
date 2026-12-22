@@ -14,6 +14,7 @@ Penggabungan: desain/nama/logo **Registra Desa 2.0.1** + seluruh perbaikan audit
 - **Restore** wajib tahun sama, backup pengaman otomatis, satu `update()` atomik, memulihkan kunci baris (berbasis `rowUid`; kunci posisi lama diterjemahkan).
 - **Keamanan/infra**: `xlsx` → `write-excel-file`, Next 16.5.3 / Firebase 12.19, CSP (Report-Only) + header, font self-hosted (`@fontsource`), error boundary, service worker `registra-v22` (offline.html hanya untuk navigasi; hanya respons 200 same-origin yang di-cache), CI/dependabot.
 - **Tes**: tes Registra yang bergantung API lama (`lockShift`, kunci posisi, `logEdit`, bentuk riwayat lama) diganti dengan padanannya untuk model `rowUid`/audit; tes baru untuk sub-nomor, kunci semua, restore kunci, feed audit.
+- **Susulan 2.1.0 (umpan balik pemilik)**: (1) *Kunci Semua Baris* melewati baris yang belum berisi (hanya No/rowUid); (2) "Total entri", angka entri di Header/Sidebar/Beranda, grafik bulanan, dan hitungan "Terkunci" hanya menghitung baris yang BERISI (mis. 210 baris ditambahkan, 200 terisi → 200 entri) lewat `isRowFilled` di `lib/rows.ts`; (3) halaman buku dirapatkan (tepi, kartu ringkasan, tinggi baris 58→46px, padding sel, judul HP) agar tabel/isian lebih lebar dan lebih banyak baris terlihat; bar tambah dibagi dua tombol ("Tambah baris" | "Sub-nomor").
 - **Catatan**: `npm audit --omit=dev` masih melaporkan 4 high (rantai firebase/grpc; perbaikan menunggu Firebase 13 — sengaja tidak dinaikkan).
 
 ---

@@ -40,12 +40,28 @@ describe('lockKeys', () => {
 import { planLockAll } from './lockAll'
 
 describe('planLockAll', () => {
-  it('mengunci semua baris ber-rowUid di semua buku & membuang kunci lama berbasis posisi', () => {
+  it('mengunci semua baris berisi & ber-rowUid di semua buku & membuang kunci lama berbasis posisi', () => {
     const { updates, result } = planLockAll(
-      { A1: [{ rowUid: 'ra' }, { rowUid: 'rb' }], A2: [{ rowUid: 'rc' }, {}] },
+      { A1: [{ rowUid: 'ra', x: 'a' }, { rowUid: 'rb', x: 'b' }], A2: [{ rowUid: 'rc', x: 'c' }, {}] } as never,
       { A1__0: true, A1__rz: true, A3__5: true },
     )
     expect(updates).toEqual({ A1__ra: true, A1__rb: true, A2__rc: true, A1__0: null, A3__5: null })
     expect(result).toEqual({ locked: 3, perBook: { A1: 2, A2: 1 }, legacyRemoved: 2 })
+  })
+})
+
+describe('planLockAll — baris kosong', () => {
+  it('hanya baris BERISI yang dikunci; baris kosong (tanpa isian) dilewati; kunci posisi lama dibuang', () => {
+    const { updates, result } = planLockAll({
+      A6: [
+        { rowUid: 'r1', no: 1, uraian: 'Undangan' } as never,
+        { rowUid: 'r2', no: 2 } as never,
+        { rowUid: 'r3', no: 3, uraian: ' ' } as never,
+        { rowUid: 'r4', no: 4, nomor: '004' } as never,
+      ],
+    }, { A6__7: true })
+    expect(updates).toEqual({ A6__r1: true, A6__r4: true, A6__7: null })
+    expect(result.locked).toBe(2)
+    expect(result.perBook.A6).toBe(2)
   })
 })
